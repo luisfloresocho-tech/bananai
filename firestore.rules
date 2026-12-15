@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function dueno(c) { return request.auth != null && request.auth.uid == c; }
+    function mayordomo(c) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/cuentas/$(c))
+        && get(/databases/$(database)/documents/cuentas/$(c)).data.mayordomo == request.auth.uid;
+    }
+    match /cuentas/{c} {
+      allow read: if dueno(c) || mayordomo(c);
+      allow create, update, delete: if dueno(c);
+      match /{col}/{id} {
+        allow read, write: if dueno(c) && col in ['embarques','gastos','enfunde','calib','spot'];
+        allow read, write: if mayordomo(c) && col in ['calib','enfunde'];
+      }
+    }
+    match /perfiles/{u} {
+      allow read: if request.auth != null && request.auth.uid == u;
+      allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
+      allow update: if request.auth != null && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+  }
+}

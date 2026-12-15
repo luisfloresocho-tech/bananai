@@ -121,7 +121,7 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||structuredClone(DEF)}catch(e){S=structuredClone(DEF)}
 for(const k in DEF)if(S[k]===undefined)S[k]=structuredClone(DEF[k]);
 if(!S.dev)S.dev=uid();
-if(S.cuenta&&!S.cuenta.consent)S.cuenta=null;
+if(S.cuenta&&(!S.cuenta.consent||!S.owner))S.cuenta=null;
 const MAXGRATIS=2,pagado=()=>S.plan==='pagado';
 const claveOk=c=>c.length>=8&&/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(c)&&/\d/.test(c)&&/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/.test(c);
 const CLAVE_TXT='Mínimo 8 caracteres, con letras, números y un signo (por ejemplo: Banano#2026)';
@@ -134,20 +134,48 @@ function del(k,id){const x=S[k].find(y=>y.id===id);if(!x)return;x.borrado=true;x
 
 // Sync: datos locales primero; cuando hay internet se envía la bandeja de salida (outbox).
 // El servidor se conecta en Sync.push / Sync.pull cuando se elija (Firebase u otro).
-const Sync={
- server:null,
+const FBCONF={apiKey:"AIzaSyD70UpblQmqUeYlA1p-7bEjJFQBPszkK3A",authDomain:"bananai-b0f26.firebaseapp.com",projectId:"bananai-b0f26",storageBucket:"bananai-b0f26.firebasestorage.app",messagingSenderId:"503487765198",appId:"1:503487765198:web:b46a53a28106f3fe4f0e9f"};
+let fb=null,fbApp=null,auth=null,db=null;
+async function fbInit(){if(fb)return fb;try{const m=await import('./fb.js');fbApp=m.initializeApp(FBCONF);auth=m.initializeAuth(fbApp,{persistence:[m.indexedDBLocalPersistence,m.browserLocalPersistence]});db=m.initializeFirestore(fbApp,{});fb=m;return fb}catch(e){console.warn('Firebase no disponible',e);return null}}
+const alias=em=>{const[a,b]=em.split('@');return a+'+mayordomo@'+b};
+const online=()=>navigator.onLine;
+function cfgChanged(){S.cfgMod=Date.now();S.cfgDirty=true}
+const colsRol=()=>rol==='admin'?['calib','enfunde']:COLS;
+const limpio=o=>JSON.parse(JSON.stringify(o));
+async function pushCuenta(){const c=S.cuenta;await fb.setDoc(fb.doc(db,'cuentas',S.owner),limpio({nombre:c.nombre||'',email:c.email,consent:c.consent||null,mayordomo:c.mayordomo||'',plan:S.plan,fincas:S.fincas,enfundadores:S.enfundadores,metaRatio:S.metaRatio,cfgMod:S.cfgMod||Date.now()}),{merge:true});S.cfgDirty=false}
+async function pullCuenta(){const d=await fb.getDocFromServer(fb.doc(db,'cuentas',S.owner));if(!d.exists()){if(rol==='dueno')S.cfgDirty=true;return}
+ const r=d.data();if(rol!=='dueno'||(!S.cfgDirty&&(r.cfgMod||0)>(S.cfgMod||0))){S.fincas=r.fincas||[];S.enfundadores=r.enfundadores||[];S.metaRatio=r.metaRatio||1.3;S.plan=r.plan||'gratis';S.cfgMod=r.cfgMod||0}
+ S.cuenta.nombre=r.nombre||S.cuenta.nombre;S.cuenta.mayordomo=r.mayordomo||'';if(!S.cuenta.consent)S.cuenta.consent=r.consent||{fecha:'',version:'dueño'}}
+const SEGUROS=['fincas','menu','reporte','campo','ajustes','plan'];
+const Sync={busy:false,ok:false,
  pendientes:()=>S.outbox.length,
- async kick(){paintSync();if(!this.server||!navigator.onLine)return;
-  try{const items=S.outbox.map(o=>({k:o.k,...S[o.k].find(x=>x.id===o.id)})).filter(x=>x.id);
-   await this.server.push(items);S.outbox=[];
-   const nuevos=await this.server.pull(S.lastPull||0);
-   for(const n of nuevos){const arr=S[n.k];if(!arr)continue;const i=arr.findIndex(x=>x.id===n.id);const{k,...o}=n;if(i<0)arr.push(o);else if((arr[i].mod||0)<(o.mod||0))arr[i]=o}
-   S.lastPull=Date.now();save();render()}catch(e){}paintSync()}
+ listo(){const u=auth&&auth.currentUser;return!!(fb&&u&&S.owner&&u.uid===(rol==='admin'?S.cuenta.mayordomo:S.owner))},
+ async kick(){paintSync();if(!rol||!online()||this.busy)return;await fbInit();if(!this.listo())return paintSync();this.busy=true;
+  try{
+   if(rol==='dueno'&&S.cfgDirty)await pushCuenta();
+   await pullCuenta();
+   const out=S.outbox.slice(),cols=colsRol();
+   for(let i=0;i<out.length;i+=400){const b=fb.writeBatch(db);let n=0;
+    for(const o of out.slice(i,i+400)){if(!cols.includes(o.k))continue;const r=S[o.k].find(x=>x.id===o.id);if(!r)continue;b.set(fb.doc(db,'cuentas',S.owner,o.k,r.id),{...limpio(r),srv:fb.serverTimestamp()});n++}
+    if(n)await b.commit()}
+   S.outbox=S.outbox.slice(out.length);
+   S.lastSrv=S.lastSrv||{};let cambios=0;
+   for(const k of cols){const q=fb.query(fb.collection(db,'cuentas',S.owner,k),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv[k]||0)));
+    const snap=await fb.getDocsFromServer(q);
+    snap.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv[k]||0))S.lastSrv[k]=ms;
+     const arr=S[k],i=arr.findIndex(x=>x.id===o.id);if(i<0){arr.push(o);cambios++}else if((arr[i].mod||0)<(o.mod||0)){arr[i]=o;cambios++}
+     if(k==='enfunde'&&o.enfundador&&!S.enfundadores.includes(o.enfundador)){S.enfundadores.push(o.enfundador);if(rol==='dueno')cfgChanged()}})}
+   if(S.cfgDirty&&rol==='dueno')await pushCuenta();
+   save();this.ok=true;if(cambios&&SEGUROS.includes(view))render();
+  }catch(e){console.warn('sync',e);this.ok=false}
+  this.busy=false;paintSync()}
 };
 addEventListener('online',()=>Sync.kick());addEventListener('offline',paintSync);
-function paintSync(){const d=$('#sync');if(!d)return;const p=Sync.pendientes();d.className='dot '+(!navigator.onLine?'off':p&&Sync.server?'pend':'ok');d.title=!navigator.onLine?'Sin internet: todo se guarda en el celular':p?p+' registros por enviar':'Al día'}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick()});
+setInterval(()=>Sync.kick(),60000);
+function paintSync(){const d=$('#sync');if(!d)return;const p=Sync.pendientes();const st=!rol?'':!online()?'off':!Sync.listo()?'off':p||Sync.busy?'pend':'ok';d.className='dot '+st;d.title=!online()?'Sin internet: todo se guarda en el celular y se envía al volver':!Sync.listo()?'Sin sincronizar: entra con internet':p?p+' registros por enviar':'Sincronizado'}
 
-let rol=null,finca=null,view='login',ctx={};try{ctx.email=localStorage.getItem(KEY+'.email')||''}catch(e){}
+let rol=null,finca=null,view=S.cuenta?'login':'registro',ctx={};try{ctx.email=localStorage.getItem(KEY+'.email')||''}catch(e){}
 const hist=[];
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
 const F=()=>S.fincas.find(x=>x.id===finca);
@@ -185,15 +213,15 @@ function back(){const h=hist.pop();if(!h)return;[view,ctx]=h;render();scrollTo(0
 function home(){hist.length=0;view=finca?'menu':'fincas';ctx={};if(finca)hist.push(['fincas',{}]);render();scrollTo(0,0)}
 const V={};
 function render(){
- if(!rol&&view!=='privacidad')view='login';
- $('#back').style.visibility=hist.length&&(rol||view==='privacidad')?'visible':'hidden';
+ if(!rol&&!['privacidad','registro'].includes(view))view='login';
+ $('#back').style.visibility=hist.length&&(rol||['privacidad','registro'].includes(view))?'visible':'hidden';
  $('#where').textContent=rol&&finca&&view!=='fincas'?fname(finca):'';
  $('#app').innerHTML=(V[view]||V.fincas)();paintSync();
  const a=$('#app [autofocus]');if(a)a.focus();
 }
 const btn=(act,t,s,cls='',data='')=>`<button class="opt ${cls}" data-act="${act}" ${data}><b>${t}</b>${s?`<span>${s}</span>`:''}</button>`;
 
-V.login=()=>!S.cuenta?`<div class="login"><h2>Crea tu cuenta</h2>
+V.registro=()=>`<div class="login"><h2>Crea tu cuenta</h2>
  <p class="mut">Tu correo es tu usuario y sirve para recuperar la clave.</p>
  <form data-form="crear"><label>Nombre y apellido</label><input name="nombre" autocomplete="name" required autofocus>
  <label>Correo</label><input name="email" type="email" autocomplete="email" required>
@@ -201,12 +229,14 @@ V.login=()=>!S.cuenta?`<div class="login"><h2>Crea tu cuenta</h2>
  <label>Repite la clave</label><input name="c2" type="password" autocomplete="new-password" required>
  <label class="chk"><input type="checkbox" name="acepto"> <span>Acepto el tratamiento de mis datos personales según la Ley Orgánica de Protección de Datos Personales del Ecuador y el aviso de privacidad.</span></label>
  <details class="av"><summary>Leer el aviso de privacidad</summary>${AVISO()}</details>
- <button class="big">Crear cuenta</button></form></div>`:`<div class="login"><h2>Bienvenido</h2>
+ <button class="big">Crear cuenta</button></form></div>`;
+V.login=()=>`<div class="login"><h2>Bienvenido</h2>
  <form data-form="login"><label>Correo</label><input name="email" type="email" autocomplete="email" value="${esc(ctx.email||'')}" required ${ctx.email?'':'autofocus'}>
  <label>Clave</label><input name="clave" type="password" autocomplete="current-password" required ${ctx.email?'autofocus':''}>
  <button class="big">Entrar</button></form>
  <button class="sec" data-act="olvide" style="margin-top:14px">¿Olvidaste tu clave?</button>
- <p class="mut">El mayordomo entra con el mismo correo y su propia clave.</p></div>`;
+ <p class="mut">El mayordomo entra con el mismo correo y su propia clave.</p>
+ <button class="big y" data-act="registro">Crear cuenta nueva</button></div>`;
 const AVISO=()=>`<div class="card legal">
  <p>Según la Ley Orgánica de Protección de Datos Personales del Ecuador (Registro Oficial 459, 26 de mayo de 2021), te informamos:</p>
  <p><b>Responsable:</b> BananAI, ${'________'} (razón social, RUC y correo de contacto por completar).</p>
@@ -274,7 +304,7 @@ V.venta=()=>{const sp=pagado()?spotHoy():'';return`<h2>Venta de banano · ${esc(
 V.calib=()=>`<h2>Calibración · ${esc(F().nombre)}</h2><form class="card" data-form="calib">
  <label>Racimos calibrados para el próximo embarque</label><input name="racimos" inputmode="decimal" required autofocus>
  <label>Fecha</label><input name="fecha" type="date" value="${today()}">
- <button class="big">Guardar</button></form>${recobro(finca,semana(today()))}${estimado(finca)}${ultimos('calib')}`;
+ <button class="big">Guardar</button></form>${recobro(finca,semana(today()))}${rol==='dueno'?estimado(finca):''}${ultimos('calib')}`;
 V.enfunde=()=>`<h2>Enfunde · ${esc(F().nombre)}</h2><form class="card" data-form="enfunde">
  <label>Enfundador</label><input name="enfundador" list="enfl" required autocomplete="off" placeholder="Escribe o elige el nombre"><datalist id="enfl">${S.enfundadores.map(e=>`<option value="${esc(e)}">`).join('')}</datalist>
  <div class="two"><div><label>Racimos enfundados</label><input name="racimos" inputmode="decimal" required></div><div><label>Color de cinta</label><select name="cinta">${CINTAS.map(c=>`<option>${c}</option>`).join('')}</select></div></div>
@@ -366,7 +396,7 @@ V.ajustes=()=>`<h2>Precio spot de la caja</h2>${pagado()?`<form class="card" dat
  <h2>Cuenta y claves</h2><form class="card" data-form="claves"><p>${esc(S.cuenta.nombre)} · <b>${esc(S.cuenta.email)}</b></p><p class="mut">${CLAVE_TXT}</p>
  <label>Nueva clave del dueño</label><input name="dueno" type="password" autocomplete="new-password">
  <label>Clave del mayordomo</label><input name="may" type="password" autocomplete="new-password">
- <button class="big">Guardar claves</button><p class="mut">${S.cuenta.hMay?'El mayordomo ya tiene clave. ':'El mayordomo todavía no tiene clave. '}Entra con tu mismo correo y su clave, y solo ve calibración y enfunde. Deja vacío lo que no quieras cambiar.</p></form>
+ <button class="big">Guardar claves</button><p class="mut">${S.cuenta.mayordomo?'El mayordomo ya tiene clave. ':'El mayordomo todavía no tiene clave. '}Necesitas internet para cambiar claves. Entra con tu mismo correo y su clave, y solo ve calibración y enfunde. Deja vacío lo que no quieras cambiar.</p></form>
  <h2>Respaldo y Excel</h2><div class="card"><button class="big" data-act="csv">Descargar para Excel</button>
  <button class="big y" data-act="copiar">Copiar respaldo</button>
  <label>Restaurar respaldo (pega aquí)</label><textarea id="resp"></textarea><button class="sec" data-act="restaurar" style="margin-top:8px">Restaurar</button></div>
@@ -388,8 +418,15 @@ $('#back').addEventListener('click',back);
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-act]');if(!b)return;if(b.tagName==='A')ev.preventDefault();const a=b.dataset.act;
  if(a==='addfinca'){return go(!pagado()&&S.fincas.length>=MAXGRATIS?'plan':'nuevaFinca')}
- if(a==='retirar'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar todo';return}try{localStorage.removeItem(KEY)}catch(e){}S=structuredClone(DEF);S.dev=uid();rol=null;finca=null;hist.length=0;ctx={};render();toast('Datos borrados');return}
- if(a==='olvide'){toast('Cuando la app esté conectada a internet, te llegará un correo para cambiar la clave');return}
+ if(a==='retirar'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar todo';return}
+  (async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet y haber entrado con tu clave para borrar tu cuenta');
+   try{for(const k of COLS){const sn=await fb.getDocsFromServer(fb.collection(db,'cuentas',S.owner,k));let bt=fb.writeBatch(db),n=0;for(const dd of sn.docs){bt.delete(dd.ref);if(++n%400===0){await bt.commit();bt=fb.writeBatch(db)}}await bt.commit()}
+    await fb.deleteDoc(fb.doc(db,'cuentas',S.owner));await fb.deleteUser(auth.currentUser)}catch(e){return toast(e.code==='auth/requires-recent-login'?'Sal, vuelve a entrar con tu clave y repite':'No se pudo borrar. Intenta más tarde')}
+   try{localStorage.removeItem(KEY)}catch(e){}S=structuredClone(DEF);S.dev=uid();rol=null;finca=null;hist.length=0;ctx={};view='registro';render();toast('Cuenta y datos borrados')})();return}
+ if(a==='retirarLocal'){try{localStorage.removeItem(KEY)}catch(e){}S=structuredClone(DEF);S.dev=uid();rol=null;finca=null;hist.length=0;ctx={};render();toast('Datos borrados');return}
+ if(a==='registro')return go('registro');
+ if(a==='olvide'){(async()=>{const em=(($('[name=email]')||{}).value||'').trim().toLowerCase();if(!em)return toast('Escribe tu correo primero');if(!online()||!await fbInit())return toast('Necesitas internet para recuperar la clave');
+  try{await fb.sendPasswordResetEmail(auth,em);toast('Te enviamos un correo a '+em+' para cambiar tu clave')}catch(e){toast(e.code==='auth/invalid-email'?'Revisa el correo':'No se pudo enviar el correo. Intenta más tarde')}})();return}
  if(a==='salir'){rol=null;finca=null;hist.length=0;ctx={email:S.cuenta&&S.cuenta.email};render();return}
  if(a==='finca'){finca=b.dataset.id;return go('menu')}
  if(a==='nav')return go(b.dataset.v);
@@ -408,15 +445,32 @@ document.addEventListener('input',ev=>{const f=ev.target.form;if(!f||f.dataset.f
 document.addEventListener('submit',ev=>{
  ev.preventDefault();const f=ev.target,d=Object.fromEntries(new FormData(f)),k=f.dataset.form;
  if(k==='crear'){(async()=>{const em=d.email.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return toast('Revisa el correo');if(!d.nombre.trim())return toast('Escribe tu nombre');if(!claveOk(d.c1))return toast(CLAVE_TXT);if(d.c1!==d.c2)return toast('Las claves no son iguales');if(!d.acepto)return toast('Debes aceptar el tratamiento de datos para crear la cuenta');
-  S.cuenta={nombre:d.nombre.trim(),email:em,hDueno:await H(em,d.c1),hMay:'',consent:{fecha:new Date().toISOString(),version:'2026-12'}};if(!COLS.some(c=>S[c].length))S.fincas=[];save();rol='dueno';finca=null;hist.length=0;view='fincas';render();toast('Cuenta creada')})();return}
- if(k==='login'){(async()=>{const em=d.email.trim().toLowerCase();if(em!==S.cuenta.email){ctx={email:''};return toast('Ese correo no tiene cuenta en este celular')}
-  const h=await H(em,d.clave);rol=h===S.cuenta.hDueno?'dueno':S.cuenta.hMay&&h===S.cuenta.hMay?'admin':null;
-  if(!rol){ctx={email:em};return toast('Clave incorrecta')}finca=null;hist.length=0;view='fincas';ctx={};try{localStorage.setItem(KEY+'.email',em)}catch(e){}render()})();return}
- if(k==='fincas'&&ev.submitter&&ev.submitter.name==='addlote'){setTimeout(()=>{const x=S.fincas[+ev.submitter.value];x.lotes.push({id:uid(),nombre:'Lote '+(x.lotes.length+1),ha:0,alq:0});save();render()},0)}
+  if(!online()||!await fbInit())return toast('Necesitas internet para crear la cuenta');
+  let cred;try{cred=await fb.createUserWithEmailAndPassword(auth,em,d.c1)}catch(e){return toast(e.code==='auth/email-already-in-use'?'Ese correo ya tiene cuenta. Entra con tu clave.':e.code==='auth/invalid-email'?'Revisa el correo':'No se pudo crear la cuenta ('+(e.code||'error')+')')}
+  try{await fb.updateProfile(cred.user,{displayName:d.nombre.trim()})}catch(e){}
+  if(S.cuenta&&S.cuenta.email!==em||COLS.every(c=>!S[c].length)){const dev=S.dev;S=structuredClone(DEF);S.dev=dev}
+  S.owner=cred.user.uid;S.cuenta={nombre:d.nombre.trim(),email:em,hDueno:await H(em,d.c1),hMay:'',mayordomo:'',consent:{fecha:new Date().toISOString(),version:'2026-12'}};cfgChanged();save();
+  try{localStorage.setItem(KEY+'.email',em)}catch(e){}
+  rol='dueno';finca=null;hist.length=0;view='fincas';ctx={};render();toast('Cuenta creada');Sync.kick()})();return}
+ if(k==='login'){(async()=>{const em=d.email.trim().toLowerCase(),cl=d.clave;
+  const entrar=r=>{rol=r;finca=null;hist.length=0;view='fincas';ctx={};try{localStorage.setItem(KEY+'.email',em)}catch(e){}save();render();Sync.kick()};
+  const cambiar=()=>{if(S.cuenta&&S.cuenta.email!==em){if(S.outbox.length)return false;const dev=S.dev;S=structuredClone(DEF);S.dev=dev}return true};
+  const local=async()=>{if(!S.cuenta||S.cuenta.email!==em){ctx={email:em};return toast(online()?'Correo o clave incorrecta':'Sin internet solo puedes entrar con la cuenta que ya usaste en este celular')}
+   const h=await H(em,cl);const r=h===S.cuenta.hDueno?'dueno':S.cuenta.hMay&&h===S.cuenta.hMay?'admin':null;if(!r){ctx={email:em};return toast('Clave incorrecta')}entrar(r)};
+  if(!online()||!await fbInit())return local();
+  const malas=['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials','auth/invalid-email'];
+  try{const c=await fb.signInWithEmailAndPassword(auth,em,cl);if(!cambiar())return toast('Hay datos sin enviar de otra cuenta en este celular');
+   S.owner=c.user.uid;S.cuenta={...(S.cuenta||{}),email:em,nombre:c.user.displayName||(S.cuenta||{}).nombre||'',hDueno:await H(em,cl)};rol='dueno';try{await pullCuenta()}catch(e){}return entrar('dueno')}
+  catch(e){if(e.code==='auth/network-request-failed')return local();if(e.code==='auth/too-many-requests')return toast('Demasiados intentos. Espera unos minutos');if(!malas.includes(e.code))return local()}
+  try{const c=await fb.signInWithEmailAndPassword(auth,alias(em),cl);const pf=await fb.getDocFromServer(fb.doc(db,'perfiles',c.user.uid));if(!pf.exists())throw{code:'sin-perfil'};
+   if(!cambiar())return toast('Hay datos sin enviar de otra cuenta en este celular');
+   S.owner=pf.data().owner;S.cuenta={...(S.cuenta||{}),email:em,mayordomo:c.user.uid,hMay:await H(em,cl)};rol='admin';try{await pullCuenta()}catch(e){}return entrar('admin')}
+  catch(e){if(e.code==='auth/network-request-failed')return local();ctx={email:em};toast('Correo o clave incorrecta')}})();return}
+ if(k==='fincas'&&ev.submitter&&ev.submitter.name==='addlote'){setTimeout(()=>{const x=S.fincas[+ev.submitter.value];x.lotes.push({id:uid(),nombre:'Lote '+(x.lotes.length+1),ha:0,alq:0});cfgChanged();save();render();Sync.kick()},0)}
  if(k==='nuevaFinca'){if(!pagado()&&S.fincas.length>=MAXGRATIS)return go('plan');const ha=num(d.ha),alq=num(d.alq);if(!d.nombre.trim()||!ha)return toast('Escribe el nombre y las hectáreas');
   const lotes=d.tipo==='m'?[{id:uid(),nombre:'Lote propio',ha:0,alq:0},{id:uid(),nombre:'Lote alquilado',ha:0,alq}]:[{id:uid(),nombre:'Toda la finca',ha,alq:d.tipo==='a'?alq:0}];
-  S.fincas.push({id:uid(),nombre:d.nombre.trim(),haTotal:ha,lotes});save();toast('Finca guardada');hist.length=0;view='fincas';ctx={};render();return}
- if(k==='codigo'){(async()=>{const h=await H('codigo',d.codigo.trim().toUpperCase());if(CODIGOS.includes(h)){S.plan='pagado';save();toast('Plan pagado activado');render()}else toast('Código no válido')})();return}
+  S.fincas.push({id:uid(),nombre:d.nombre.trim(),haTotal:ha,lotes});cfgChanged();save();Sync.kick();toast('Finca guardada');hist.length=0;view='fincas';ctx={};render();return}
+ if(k==='codigo'){(async()=>{const h=await H('codigo',d.codigo.trim().toUpperCase());if(CODIGOS.includes(h)){S.plan='pagado';cfgChanged();save();Sync.kick();toast('Plan pagado activado');render()}else toast('Código no válido')})();return}
  const base={finca,fecha:d.fecha||today()};
  if(k==='gasto'){if(!num(d.monto))return toast('Escribe cuánto pagaste');add('gastos',{...base,rubro:ctx.r,monto:num(d.monto),detalle:d.detalle});
   return go('listo',{msg:'Costo guardado',sub:esc(ctx.r)+' · '+usd(num(d.monto)),otra:'Anotar otro costo',again:'costo1'})}
@@ -424,12 +478,19 @@ document.addEventListener('submit',ev=>{
   add('embarques',{...base,racimos:r,caja1:num(d.caja1),precio1:num(d.precio1),caja2:num(d.caja2),precio2:num(d.precio2),chilenas:num(d.chilenas),precioChil:num(d.precioChil),empresa:d.empresa});
   return go('listo',{msg:'Venta guardada',sub:`Ratio ${f2(cajasExp(d)/r)} · ingreso ${usd(ingreso(d))}`,otra:'Anotar otra venta',again:'venta'})}
  if(k==='calib'){add('calib',{...base,racimos:num(d.racimos)});const r=ultimoRatio(finca);return go('listo',{msg:'Calibración guardada',sub:(r?`Estimado: ${f0(num(d.racimos)*r)} cajas con ratio ${f2(r)}`:''),extra:recobro(finca,semana(base.fecha)),otra:'Anotar otra calibración',again:'calib'})}
- if(k==='enfunde'){const en=d.enfundador.trim();if(!en)return toast('Escribe el enfundador');if(!S.enfundadores.includes(en))S.enfundadores.push(en);d.enfundador=en;add('enfunde',{...base,enfundador:d.enfundador,racimos:num(d.racimos),cinta:d.cinta});return go('listo',{msg:'Enfunde guardado',sub:esc(d.enfundador)+' · '+f0(num(d.racimos))+' racimos',otra:'Anotar otro enfundador',again:'enfunde'})}
+ if(k==='enfunde'){const en=d.enfundador.trim();if(!en)return toast('Escribe el enfundador');if(!S.enfundadores.includes(en)){S.enfundadores.push(en);if(rol==='dueno')cfgChanged()}d.enfundador=en;add('enfunde',{...base,enfundador:d.enfundador,racimos:num(d.racimos),cinta:d.cinta});return go('listo',{msg:'Enfunde guardado',sub:esc(d.enfundador)+' · '+f0(num(d.racimos))+' racimos',otra:'Anotar otro enfundador',again:'enfunde'})}
  if(k==='spot'){add('spot',{fecha:base.fecha,precio:num(d.precio)});toast('Precio guardado')}
- else if(k==='fincas'){S.fincas.forEach((x,i)=>{x.nombre=(d['n_'+i]||x.nombre).trim();x.haTotal=num(d['ha_'+i]);x.lotes.forEach((l,j)=>{l.nombre=(d[`l_${i}_${j}_n`]||l.nombre).trim();l.ha=num(d[`l_${i}_${j}_ha`]);l.alq=num(d[`l_${i}_${j}_alq`])})});S.metaRatio=num(d.meta)||1.3;S.enfundadores=d.enf.split('\n').map(s=>s.trim()).filter(Boolean);save();toast('Fincas guardadas')}
- else if(k==='claves'){(async()=>{if(d.dueno){if(!claveOk(d.dueno))return toast(CLAVE_TXT);S.cuenta.hDueno=await H(S.cuenta.email,d.dueno)}
-  if(d.may){if(!claveOk(d.may))return toast(CLAVE_TXT);const h=await H(S.cuenta.email,d.may);if(h===S.cuenta.hDueno)return toast('La clave del mayordomo debe ser distinta a la tuya');S.cuenta.hMay=h}
-  save();toast('Claves guardadas');render()})();return}
+ else if(k==='fincas'){S.fincas.forEach((x,i)=>{x.nombre=(d['n_'+i]||x.nombre).trim();x.haTotal=num(d['ha_'+i]);x.lotes.forEach((l,j)=>{l.nombre=(d[`l_${i}_${j}_n`]||l.nombre).trim();l.ha=num(d[`l_${i}_${j}_ha`]);l.alq=num(d[`l_${i}_${j}_alq`])})});S.metaRatio=num(d.meta)||1.3;S.enfundadores=d.enf.split('\n').map(s=>s.trim()).filter(Boolean);cfgChanged();save();Sync.kick();toast('Fincas guardadas')}
+ else if(k==='claves'){(async()=>{if(!d.dueno&&!d.may)return;if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet y haber entrado con tu clave para cambiar claves');
+  if(d.dueno){if(!claveOk(d.dueno))return toast(CLAVE_TXT);try{await fb.updatePassword(auth.currentUser,d.dueno);S.cuenta.hDueno=await H(S.cuenta.email,d.dueno);save();toast('Tu clave fue cambiada')}catch(e){return toast(e.code==='auth/requires-recent-login'?'Sal, vuelve a entrar y cambia la clave enseguida':'No se pudo cambiar la clave')}}
+  if(d.may){if(!claveOk(d.may))return toast(CLAVE_TXT);const em=S.cuenta.email,al=alias(em);if(await H(em,d.may)===S.cuenta.hDueno)return toast('La clave del mayordomo debe ser distinta a la tuya');
+   const app2=fb.initializeApp(FBCONF,'may'+Date.now()),a2=fb.getAuth(app2);let muid=null;
+   try{muid=(await fb.createUserWithEmailAndPassword(a2,al,d.may)).user.uid}
+   catch(e){if(e.code==='auth/email-already-in-use'){try{muid=(await fb.signInWithEmailAndPassword(a2,al,d.may)).user.uid}catch(e2){try{await fb.sendPasswordResetEmail(auth,al)}catch(e3){}try{await fb.deleteApp(app2)}catch(e4){}return toast('El mayordomo ya tiene clave. Te enviamos un correo a '+em+' para cambiarla')}}else{try{await fb.deleteApp(app2)}catch(e4){}return toast('No se pudo crear la clave del mayordomo')}}
+   try{await fb.signOut(a2);await fb.deleteApp(app2)}catch(e){}
+   await fb.setDoc(fb.doc(db,'perfiles',muid),{owner:S.owner,rol:'mayordomo'});
+   S.cuenta.mayordomo=muid;S.cuenta.hMay=await H(em,d.may);cfgChanged();save();await pushCuenta();toast('Clave del mayordomo guardada')}
+  render()})();return}
  render();
 });
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
