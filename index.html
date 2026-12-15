@@ -168,7 +168,7 @@ const Sync={busy:false,ok:false,
    if(S.cfgDirty&&rol==='dueno')await pushCuenta();
    save();this.ok=true;if(cambios&&SEGUROS.includes(view))render();
   }catch(e){console.warn('sync',e);this.ok=false}
-  this.busy=false;paintSync()}
+  this.busy=false;paintSync();if(this.ok&&S.outbox.length)setTimeout(()=>this.kick(),1500)}
 };
 addEventListener('online',()=>Sync.kick());addEventListener('offline',paintSync);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick()});
@@ -229,7 +229,8 @@ V.registro=()=>`<div class="login"><h2>Crea tu cuenta</h2>
  <label>Repite la clave</label><input name="c2" type="password" autocomplete="new-password" required>
  <label class="chk"><input type="checkbox" name="acepto"> <span>Acepto el tratamiento de mis datos personales según la Ley Orgánica de Protección de Datos Personales del Ecuador y el aviso de privacidad.</span></label>
  <details class="av"><summary>Leer el aviso de privacidad</summary>${AVISO()}</details>
- <button class="big">Crear cuenta</button></form></div>`;
+ <button class="big">Crear cuenta</button></form>
+ <button class="big y" data-act="login">Ya tengo cuenta: entrar</button></div>`;
 V.login=()=>`<div class="login"><h2>Bienvenido</h2>
  <form data-form="login"><label>Correo</label><input name="email" type="email" autocomplete="email" value="${esc(ctx.email||'')}" required ${ctx.email?'':'autofocus'}>
  <label>Clave</label><input name="clave" type="password" autocomplete="current-password" required ${ctx.email?'autofocus':''}>
@@ -421,10 +422,11 @@ document.addEventListener('click',ev=>{
  if(a==='retirar'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar todo';return}
   (async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet y haber entrado con tu clave para borrar tu cuenta');
    try{for(const k of COLS){const sn=await fb.getDocsFromServer(fb.collection(db,'cuentas',S.owner,k));let bt=fb.writeBatch(db),n=0;for(const dd of sn.docs){bt.delete(dd.ref);if(++n%400===0){await bt.commit();bt=fb.writeBatch(db)}}await bt.commit()}
-    await fb.deleteDoc(fb.doc(db,'cuentas',S.owner));await fb.deleteUser(auth.currentUser)}catch(e){return toast(e.code==='auth/requires-recent-login'?'Sal, vuelve a entrar con tu clave y repite':'No se pudo borrar. Intenta más tarde')}
+    if(S.cuenta.mayordomo){try{await fb.deleteDoc(fb.doc(db,'perfiles',S.cuenta.mayordomo))}catch(e){}}await fb.deleteDoc(fb.doc(db,'cuentas',S.owner));await fb.deleteUser(auth.currentUser)}catch(e){return toast(e.code==='auth/requires-recent-login'?'Sal, vuelve a entrar con tu clave y repite':'No se pudo borrar. Intenta más tarde')}
    try{localStorage.removeItem(KEY)}catch(e){}S=structuredClone(DEF);S.dev=uid();rol=null;finca=null;hist.length=0;ctx={};view='registro';render();toast('Cuenta y datos borrados')})();return}
  if(a==='retirarLocal'){try{localStorage.removeItem(KEY)}catch(e){}S=structuredClone(DEF);S.dev=uid();rol=null;finca=null;hist.length=0;ctx={};render();toast('Datos borrados');return}
  if(a==='registro')return go('registro');
+ if(a==='login'){hist.length=0;view='login';render();return}
  if(a==='olvide'){(async()=>{const em=(($('[name=email]')||{}).value||'').trim().toLowerCase();if(!em)return toast('Escribe tu correo primero');if(!online()||!await fbInit())return toast('Necesitas internet para recuperar la clave');
   try{await fb.sendPasswordResetEmail(auth,em);toast('Te enviamos un correo a '+em+' para cambiar tu clave')}catch(e){toast(e.code==='auth/invalid-email'?'Revisa el correo':'No se pudo enviar el correo. Intenta más tarde')}})();return}
  if(a==='salir'){rol=null;finca=null;hist.length=0;ctx={email:S.cuenta&&S.cuenta.email};render();return}
