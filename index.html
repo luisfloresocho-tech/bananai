@@ -330,7 +330,7 @@ V.inicio=()=>{
  if(rol==='fito')return V.fitoHome();
  if(rol==='conta')return`<h2>Hola${S.cuenta.yoNombre?', '+esc(S.cuenta.yoNombre.split(' ')[0]):''}</h2><p class="mut">Eres contador de las fincas de ${esc(S.cuenta.nombre||'')}. Puedes ver todo, pero no anotar ni borrar.</p><div class="opts">
   ${elegirb('reporte','Resultados','Finanzas y KPIs','y',{p:1,t:S.fincas.length>1,titulo:'Resultados: ¿de qué finca?'})}
-  ${navb('exportar','Exportar Excel y PDF','Resumen de cualquier período','pro')}${navb('prestamos','Préstamos','A trabajadores y abonos','pro')}${navb('fito','Informes del fito','Por lote','pro')}</div>
+  ${navb('prestamos','Préstamos','A trabajadores y abonos','pro')}${navb('fito','Informes del fito','Por lote','pro')}</div>
   <div class="foot"><button class="sec" data-act="salir">Salir</button></div>`;
  const n=S.fincas.length,max=plan().max;
  return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2>${S.adminApp?`<div class="vista"><span>Ver la app como</span><div class="seg">${Object.entries(PLANES).map(([k,v])=>`<button class="sec ${planId()===k?'on':''}" data-act="vista" data-p="${k}">${v.n}</button>`).join('')}</div>${S.vista&&S.vista!==S.plan?'<p class="mut">Vista de prueba. Tu plan real no cambia.</p>':''}</div>`:''}${anuncios()}<div class="opts grid2">
@@ -340,7 +340,7 @@ V.inicio=()=>{
   ${btn('addfinca','Agregar finca',`${n} de ${max} fincas`,'alt')}
   ${esPrem()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'prem',{titulo:'Clima: ¿de qué finca?'})+elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}
  </div>
- ${esPro()?navb('exportar','Exportar Excel y PDF','Resumen para el contador o el banco','pro'):`<button class="sec wide" data-act="nav" data-v="plan">Préstamos, Fito, Equipo, Precio spot y Exportar vienen en el plan Pro</button>`}
+ ${esPro()?'':`<button class="sec wide" data-act="nav" data-v="plan">Préstamos, Fito, Equipo, Precio spot y Exportar vienen en el plan Pro</button>`}
  <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="salir">Salir</button></div>${pie()}`;
 };
 V.elegir=(c=ctx)=>{
@@ -349,7 +349,8 @@ V.elegir=(c=ctx)=>{
  return`<h2>${esc(c.titulo||'¿Qué finca?')}</h2><div class="opts">
  ${fs.map(x=>btn('pick',esc(x.nombre),f2(num(x.haTotal))+' ha','',`data-id="${esc(x.id)}" data-next="${c.next}"`)).join('')}
  ${c.t?btn('pick','Todas las fincas juntas','','alt',`data-id="todas" data-next="${c.next}"`):''}
- ${c.p?btn('pick','Cuenta personal','Fuera de las fincas','y',`data-id="personal" data-next="${c.next}"`):''}</div>
+ ${c.p?btn('pick','Cuenta personal','Fuera de las fincas','y',`data-id="personal" data-next="${c.next}"`):''}
+ ${c.next==='reporte'&&esPro()?navb('exportar','Exportar Excel y PDF','Resumen de todas las fincas para el contador o el banco','pro'):''}</div>
  ${rol!=='dueno'?'<div class="foot"><button class="sec" data-act="salir">Salir</button></div>':''}`;
 };
 V.finanzas=()=>`<h2>Finanzas</h2><div class="opts">
