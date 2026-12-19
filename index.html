@@ -93,6 +93,7 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .seg input:focus-visible+span{outline:3px solid var(--y)}
 .s-bien input:checked+span{background:#2f9e55;border-color:#2f9e55;color:#fff}.s-regular input:checked+span{background:var(--y);border-color:var(--y);color:#14201a}.s-mal input:checked+span{background:var(--r);border-color:var(--r);color:#fff}
 .tplan{width:100%;border-collapse:collapse;font-size:14px}.tplan th,.tplan td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:center}.tplan td:first-child{text-align:left}
+.vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -143,8 +144,9 @@ for(const k in DEF)if(S[k]===undefined)S[k]=structuredClone(DEF[k]);
 if(S.plan==='pagado')S.plan='premium';
 if(!S.dev)S.dev=uid();
 if(S.cuenta&&(!S.cuenta.consent||!S.owner))S.cuenta=null;
-const plan=()=>PLANES[S.plan]||PLANES.gratis;
-const esPro=()=>S.plan==='pro'||S.plan==='premium';
+const planId=()=>S.adminApp&&S.vista&&PLANES[S.vista]?S.vista:S.plan;
+const plan=()=>PLANES[planId()]||PLANES.gratis;
+const esPro=()=>planId()==='pro'||planId()==='premium';
 const claveOk=c=>c.length>=8&&/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(c)&&/\d/.test(c)&&/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/.test(c);
 const CLAVE_TXT='Mínimo 8 caracteres, con letras, números y un signo (por ejemplo: Banano#2026)';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No se pudo guardar en este celular')}};
@@ -300,7 +302,7 @@ V.inicio=()=>{
  if(rol==='admin')return V.elegir({next:'campo',titulo:'Datos de campo: ¿en qué finca?'});
  if(rol==='fito')return V.fitoHome();
  const n=S.fincas.length,max=plan().max,sp=spotUlt();
- return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2><div class="opts grid2">
+ return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2>${S.adminApp?`<div class="vista"><span>Ver la app como</span><div class="seg">${Object.entries(PLANES).map(([k,v])=>`<button class="sec ${planId()===k?'on':''}" data-act="vista" data-p="${k}">${v.n}</button>`).join('')}</div>${S.vista&&S.vista!==S.plan?'<p class="mut">Vista de prueba. Tu plan real no cambia.</p>':''}</div>`:''}<div class="opts grid2">
   ${navb('finanzas','Finanzas','Ingresos y egresos','y')}
   ${elegirb('campo','Datos de campo','Enfunde y calibración','',{titulo:'Datos de campo: ¿en qué finca?'})}
   ${elegirb('reporte','Resultados','Finanzas y KPIs','alt',{p:1,t:n>1,titulo:'Resultados: ¿de qué finca?'})}
@@ -570,6 +572,7 @@ document.addEventListener('click',ev=>{
  if(a==='rubro')return go('costo3',{...ctx,r:b.dataset.r});
  if(a==='wk'){ctx={...ctx,w:+b.dataset.w};render();return}
  if(a==='home')return home();
+ if(a==='vista'){S.vista=b.dataset.p;save();render();return}
  if(a==='again'){const t=ctx.again,f=finca;hist.length=0;hist.push(['inicio',{}]);finca=f;view=t;ctx={};render();scrollTo(0,0);return}
  if(a==='verPrestamo')return go('prestamo',{id:b.dataset.id});
  if(a==='verInforme')return go('informeVer',{id:b.dataset.id});
