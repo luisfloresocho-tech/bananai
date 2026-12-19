@@ -2,17 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function dueno(c) { return request.auth != null && request.auth.uid == c; }
-    function mayordomo(c) {
+    function cuenta(c) { return get(/databases/$(database)/documents/cuentas/$(c)).data; }
+    function sub(c, campo) {
       return request.auth != null
         && exists(/databases/$(database)/documents/cuentas/$(c))
-        && get(/databases/$(database)/documents/cuentas/$(c)).data.mayordomo == request.auth.uid;
+        && cuenta(c).get(campo, '') == request.auth.uid;
     }
+    function admin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+
     match /cuentas/{c} {
-      allow read: if dueno(c) || mayordomo(c);
+      allow read: if dueno(c) || sub(c, 'mayordomo') || sub(c, 'fito');
       allow create, update, delete: if dueno(c);
       match /{col}/{id} {
-        allow read, write: if dueno(c) && col in ['embarques','gastos','enfunde','calib','spot'];
-        allow read, write: if mayordomo(c) && col in ['calib','enfunde'];
+        allow read, write: if dueno(c) && col in ['embarques','gastos','ingresos','enfunde','calib','prestamos','abonos','informes'];
+        allow read, write: if sub(c, 'mayordomo') && col in ['calib','enfunde'];
+        allow read, write: if sub(c, 'fito') && col == 'informes';
       }
     }
     match /perfiles/{u} {
@@ -20,6 +24,14 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
       allow update: if request.auth != null && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid;
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+    match /spot/{id} {
+      allow read: if request.auth != null;
+      allow write: if admin();
+    }
+    match /admins/{u} {
+      allow read: if request.auth != null && request.auth.uid == u;
+      allow write: if false;
     }
   }
 }
