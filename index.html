@@ -269,7 +269,7 @@ function go(v,c={}){hist.push([view,ctx]);view=v;ctx=c;render();scrollTo(0,0)}
 function back(){const h=hist.pop();if(!h)return;[view,ctx]=h;render();scrollTo(0,0)}
 function home(){hist.length=0;finca=null;view='inicio';ctx={};render();scrollTo(0,0)}
 const V={};
-const SINFINCA=['produccion','anuncios','inicio','elegir','finanzas','plan','ajustes','prestamos','prestamo','prestamoNuevo','fito','fitoHome','spot','informeVer','nuevaFinca','privacidad'];
+const SINFINCA=['huella','produccion','anuncios','inicio','elegir','finanzas','plan','ajustes','prestamos','prestamo','prestamoNuevo','fito','fitoHome','spot','informeVer','nuevaFinca','privacidad'];
 function render(){
  if(!rol&&!['privacidad','registro'].includes(view))view='login';
  $('#back').style.visibility=hist.length&&(rol||['privacidad','registro'].includes(view))?'visible':'hidden';
@@ -293,8 +293,9 @@ V.registro=()=>`<div class="login"><h2>Crea tu cuenta</h2>
  <button class="big">Crear cuenta</button></form>
  <button class="big y" data-act="login">Ya tengo cuenta: entrar</button></div>`;
 V.login=()=>`<div class="login"><h2>Bienvenido</h2>
+ ${S.huella&&S.cuenta?`<button class="big y" data-act="conHuella">Entrar con huella${S.cuenta.yoNombre?' ('+esc(S.cuenta.yoNombre.split(' ')[0])+')':S.cuenta.nombre?' ('+esc(S.cuenta.nombre.split(' ')[0])+')':''}</button><p class="mut" style="text-align:center">o con tu clave:</p>`:''}
  <form data-form="login"><label>Correo</label><input name="email" type="email" autocomplete="email" value="${esc(ctx.email||'')}" required ${ctx.email?'':'autofocus'}>
- <label>Clave</label><input name="clave" type="password" autocomplete="current-password" required ${ctx.email?'autofocus':''}>
+ <label>Clave</label><input name="clave" type="password" autocomplete="current-password" required ${ctx.email&&!S.huella?'autofocus':''}>
  <button class="big">Entrar</button></form>
  <button class="sec" data-act="olvide" style="margin-top:14px">¿Olvidaste tu clave?</button>
  <p class="mut">El mayordomo, el contador y el fito entran con el correo del dueño y la clave que el dueño le puso a cada uno.</p>
@@ -538,6 +539,20 @@ V.spot=()=>{if(!esPro()&&!S.adminApp)return V.plan();const h=live('spotG').sort(
  ${h.length>1?`<h3>Historial</h3><ul class="list card">${h.slice(0,20).map(s=>`<li><div>${fechaTxt(s.fecha)}${s.nota?`<small>${esc(s.nota)}</small>`:''}</div><b>${usd(num(s.precio))}</b></li>`).join('')}</ul>`:''}
  <p class="mut">El precio lo actualiza el administrador de BananAI cada dos días. Aparece como precio sugerido en cada venta.</p>`};
 
+// --- entrar con huella (WebAuthn en el mismo celular) ---
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function huellaDisp(){try{return!!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){return false}}
+huellaDisp().then(ok=>{S.huellaOk=ok});
+async function ofrecerHuella(){if(S.huella||S.huellaNo||!await huellaDisp())return;S.huellaOk=true;if(view==='inicio')go('huella')}
+V.huella=()=>`<h2>¿Entrar con tu huella?</h2><div class="card"><p>La próxima vez entras tocando el sensor de huella (o con Face ID en iPhone), sin escribir la clave.</p><p class="mut">Solo funciona en este celular. Tu huella no sale del teléfono: BananAI nunca la ve.</p>
+ <button class="big y" data-act="activarHuella">Sí, activar huella</button><button class="sec" data-act="noHuella">Ahora no</button></div>`;
+async function activarHuella(){try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'BananAI',id:location.hostname},
+  user:{id:crypto.getRandomValues(new Uint8Array(16)),name:S.cuenta.email,displayName:(rol==='dueno'?S.cuenta.nombre:S.cuenta.yoNombre)||S.cuenta.email},
+  pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
+ S.huella={id:b64(c.rawId),rol};save();toast('Huella activada');return true}catch(e){toast(e.name==='NotAllowedError'?'No se activó la huella':'Este celular no permite usar la huella aquí');return false}}
+async function conHuella(){const h=S.huella;if(!h||!S.cuenta)return;try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rpId:location.hostname,allowCredentials:[{type:'public-key',id:unb64(h.id)}],userVerification:'required',timeout:60000}});
+ rol=h.rol;finca=null;hist.length=0;view='inicio';ctx={};save();render();Sync.kick()}catch(e){toast(e.name==='NotAllowedError'?'No se reconoció la huella. Entra con tu clave.':'No se pudo usar la huella. Entra con tu clave.')}}
+
 // --- anuncios y contacto ---
 const EMPRESA={nombre:'BananAi S.A.',dev:'',correo:'appbananai2026@gmail.com',tel:''};
 const anunciosVivos=()=>(S.anunciosG||[]).filter(a=>a.activo!==false&&(!a.hasta||a.hasta>=today())).sort((a,b)=>(b.creado||0)-(a.creado||0));
@@ -698,6 +713,7 @@ V.ajustes=()=>`<h2>Fincas y lotes</h2><div class="opts">${btn('addfinca','+ Agre
   ${x.lotes.map((l,j)=>`<label>Lote</label><input name="l_${i}_${j}_n" value="${esc(l.nombre)}"><div class="two"><div><label>Hectáreas</label><input name="l_${i}_${j}_ha" inputmode="decimal" value="${l.ha}"></div><div><label>Alquiler $/ha al año</label><input name="l_${i}_${j}_alq" inputmode="decimal" value="${l.alq}"></div></div>`).join('')}<button class="sec" name="addlote" value="${i}">+ Agregar lote</button><label>Enfundadores de ${esc(x.nombre)} (uno por línea)</label><textarea name="enf_${i}">${esc(enfDe(x.id).join('\n'))}</textarea>`).join('')}
   <label>Meta de ratio</label><input name="meta" inputmode="decimal" value="${S.metaRatio}">
   <button class="big">Guardar fincas</button><p class="mut">El alquiler de cada lote se reparte por semana dentro del costo por caja.</p></form>`:'<p class="mut">Todavía no tienes fincas.</p>'}
+ ${S.huellaOk?`<h2>Huella</h2><div class="card">${S.huella?'<p>Entras con tu huella en este celular.</p><button class="sec" data-act="quitarHuella">Desactivar huella</button>':'<p>Entra tocando el sensor de huella (o con Face ID en iPhone), sin escribir la clave.</p><button class="big y" data-act="activarHuella">Activar huella</button>'}</div>`:''}
  <h2>Cuenta y claves</h2><form class="card" data-form="claves"><p>${esc(S.cuenta.nombre)} · <b>${esc(S.cuenta.email)}</b></p><p class="mut">${CLAVE_TXT}. Necesitas internet para cambiar claves.</p>
  <label>Nueva clave del dueño</label><input name="dueno" type="password" autocomplete="new-password">
  <button class="big">Cambiar mi clave</button></form>
@@ -760,6 +776,10 @@ document.addEventListener('click',ev=>{
  if(a==='verInforme')return go('informeVer',{id:b.dataset.id});
  if(a==='delPrestamo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar el préstamo y sus abonos';return}abonosDe(b.dataset.id).forEach(x=>del('abonos',x.id));del('prestamos',b.dataset.id);toast('Préstamo borrado');back();return}
  if(a==='claveMiembro'){(async()=>{if(!online()||!await fbInit())return toast('Necesitas internet');const t=subDe(b.dataset.r);try{await fb.sendPasswordResetEmail(auth,aliasDe(S.cuenta.email,t));toast('Te enviamos un correo a '+S.cuenta.email+' para ponerle una clave nueva al '+SUBS[t].n)}catch(e){toast('No se pudo enviar el correo')}})();return}
+ if(a==='conHuella'){conHuella();return}
+ if(a==='activarHuella'){activarHuella().then(ok=>{if(ok&&view==='huella')home();else render()});return}
+ if(a==='noHuella'){S.huellaNo=true;save();home();return}
+ if(a==='quitarHuella'){delete S.huella;S.huellaNo=true;save();toast('Huella desactivada');render();return}
  if(a==='quitar'||a==='quitarViejo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para quitar';return}
   (async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para quitar a alguien');
    if(a==='quitar'){const u=b.dataset.u,m=(S.equipo||{})[u];if(!m)return;delete S.equipo[u];if(S.hEquipo)delete S.hEquipo[u];cfgChanged();save();try{await pushCuenta();await fb.setDoc(fb.doc(db,'perfiles',u),{owner:S.owner,rol:'',nombre:m.nombre})}catch(e){}toast(m.nombre+' ya no tiene acceso')}
@@ -792,7 +812,7 @@ document.addEventListener('submit',ev=>{
   try{localStorage.setItem(KEY+'.email',em)}catch(e){}
   rol='dueno';finca=null;hist.length=0;view='inicio';ctx={};render();toast('Cuenta creada');Sync.kick();go('nuevaFinca')})();return}
  if(k==='login'){(async()=>{const em=d.email.trim().toLowerCase(),cl=d.clave;
-  const entrar=r=>{rol=r;finca=null;hist.length=0;view='inicio';ctx={};try{localStorage.setItem(KEY+'.email',em)}catch(e){}save();render();Sync.kick()};
+  const entrar=r=>{rol=r;finca=null;hist.length=0;view='inicio';ctx={};try{localStorage.setItem(KEY+'.email',em)}catch(e){}if(S.huella&&S.huella.rol!==r)delete S.huella;save();render();Sync.kick();ofrecerHuella()};
   const cambiar=()=>{if(S.cuenta&&S.cuenta.email!==em){if(S.outbox.length)return false;const dev=S.dev;S=structuredClone(DEF);S.dev=dev}return true};
   const local=async()=>{if(!S.cuenta||S.cuenta.email!==em){ctx={email:em};return toast(online()?'Correo o clave incorrecta':'Sin internet solo puedes entrar con la cuenta que ya usaste en este celular')}
    const h=await H(em,cl);const r=S.cuenta.hYo&&h===S.cuenta.hYo?S.cuenta.rolYo:h===S.cuenta.hDueno?'dueno':S.cuenta.hMay&&h===S.cuenta.hMay?'admin':S.cuenta.hFito&&h===S.cuenta.hFito?'fito':null;if(!r){ctx={email:em};return toast('Clave incorrecta')}entrar(r)};
