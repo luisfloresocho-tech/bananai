@@ -96,6 +96,8 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pick label{margin:0;font-weight:600}.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick span{display:flex;align-items:center;min-height:52px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}.pick input:checked+span{background:var(--g2);border-color:var(--g2);color:#fff}.pick input:focus-visible+span{outline:3px solid var(--y)}.nuevo summary{min-height:44px;padding:10px 0;color:var(--g2);font-weight:600}
 .opt.prem{border-left-color:#c2410c}
+details.edu{background:#fff;border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 14px}details.edu summary{font-weight:700;padding:14px 0;cursor:pointer;font-size:17px}details.edu[open] summary{border-bottom:1px solid var(--line)}details.edu>div{padding:6px 0 12px;line-height:1.5}details.edu ul{padding-left:20px;margin:6px 0}details.edu li{margin:4px 0}
+.tedu{width:100%;border-collapse:collapse;margin:8px 0}.tedu td,.tedu th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}.big-num{font-size:20px;font-weight:700;color:#15803d;margin:10px 0 0}
 .mapa{height:340px;border-radius:14px;overflow:hidden;margin:10px 0;background:#dfe7d8;z-index:0;position:relative}
 .pick.roles{grid-template-columns:1fr}.pick.roles span{display:block;line-height:1.3;padding:10px 12px}.pick.roles small{font-weight:400;color:#64748b}.pick.roles input:checked+span small{color:#e7f5ec}
 .grid2>.opt:last-child:nth-child(odd){grid-column:1/-1}
@@ -270,7 +272,7 @@ function go(v,c={}){hist.push([view,ctx]);view=v;ctx=c;render();scrollTo(0,0)}
 function back(){const h=hist.pop();if(!h)return;[view,ctx]=h;render();scrollTo(0,0)}
 function home(){hist.length=0;finca=null;view='inicio';ctx={};render();scrollTo(0,0)}
 const V={};
-const SINFINCA=['huella','produccion','anuncios','inicio','elegir','finanzas','plan','ajustes','prestamos','prestamo','prestamoNuevo','fito','fitoHome','spot','informeVer','nuevaFinca','privacidad'];
+const SINFINCA=['educacion','tema','huella','produccion','anuncios','inicio','elegir','finanzas','plan','ajustes','prestamos','prestamo','prestamoNuevo','fito','fitoHome','spot','informeVer','nuevaFinca','privacidad'];
 function render(){
  if(!rol&&!['privacidad','registro'].includes(view))view='login';
  $('#back').style.visibility=hist.length&&(rol||['privacidad','registro'].includes(view))?'visible':'hidden';
@@ -324,7 +326,8 @@ V.plan=()=>{const fila=(t,a,b,c)=>`<tr><td>${t}</td><td>${a}</td><td>${b}</td><t
  ${fila('Precio spot','—','Sí','Sí')}
  ${fila('Exportar a Excel y PDF con resumen','—','Sí','Sí')}
  ${fila('Clima y alerta de Sigatoka','—','Sí','Sí')}
- ${fila('Presupuesto y alertas de gasto','—','—','Sí')}</tbody></table></div>
+ ${fila('Presupuesto y alertas de gasto','—','—','Sí')}
+ ${fila('Educación: guía del productor','—','—','Sí')}</tbody></table></div>
  <div class="card"><p>El pago dentro de la app llegará pronto. Mientras tanto, si tienes un código de activación, escríbelo aquí.</p>
  <form data-form="codigo"><label>Código de activación</label><input name="codigo" autocomplete="off" required><button class="big y">Activar plan</button></form></div>`};
 
@@ -342,7 +345,7 @@ V.inicio=()=>{
   ${navb('finanzas','Finanzas',esPro()?'Ingresos, egresos y préstamos':'Ingresos y egresos','y')}
   ${navb('produccion','Producción',esPro()?'Datos de campo y fito':'Enfunde y calibración')}
   ${elegirb('reporte','Resultados','Finanzas y KPIs','alt',{p:1,t:n>1,titulo:'Resultados: ¿de qué finca?'})}
-  ${esPro()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'pro',{titulo:'Clima: ¿de qué finca?'}):''}${esPrem()?elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}
+  ${esPro()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'pro',{titulo:'Clima: ¿de qué finca?'}):''}${esPrem()?navb('educacion','Educación','Guía del productor bananero','prem')+elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}
  </div>
  ${esPro()?'':`<button class="sec wide" data-act="nav" data-v="plan">Clima, Préstamos, Fito, Equipo, Precio spot y Exportar vienen en el plan Pro</button>`}
  <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="salir">Salir</button></div>${pie()}`;
@@ -539,6 +542,20 @@ V.spot=()=>{if(!esPro()&&!S.adminApp)return V.plan();const h=live('spotG').sort(
  ${S.adminApp?`<form class="card" data-form="spot"><h3>Publicar precio (administrador)</h3><div class="two"><div><label>Precio ($ por caja)</label><input name="precio" inputmode="decimal" required></div><div><label>Fecha</label><input name="fecha" type="date" value="${today()}"></div></div><label>Nota (opcional)</label><input name="nota" placeholder="Caja 22XU, rango, fuente"><button class="big y">Publicar a todos los usuarios Pro</button></form>`:''}
  ${h.length>1?`<h3>Historial</h3><ul class="list card">${h.slice(0,20).map(s=>`<li><div>${fechaTxt(s.fecha)}${s.nota?`<small>${esc(s.nota)}</small>`:''}</div><b>${usd(num(s.precio))}</b></li>`).join('')}</ul>`:''}
  <p class="mut">El precio lo actualiza el administrador de BananAI cada dos días. Aparece como precio sugerido en cada venta.</p>`};
+
+// --- educación (Premium) ---
+let EDU=null;
+function eduCargar(){if(EDU)return true;import('./edu.js').then(m=>{EDU=m.default;render()}).catch(()=>toast('No se pudo abrir la guía'));return false}
+V.educacion=()=>{if(!esPrem())return V.plan();if(!eduCargar())return'<p>Cargando…</p>';
+ return`<h2>Educación</h2><p class="mut">Guía práctica para el productor bananero del Ecuador. Funciona sin internet.</p><div class="opts">${EDU.map(t=>btn('tema',t.t,t.s,'',`data-t="${t.id}"`)).join('')}</div>
+ <p class="mut">Información orientativa. Antes de aplicar productos o dosis, confírmalo con tu técnico y con el análisis de tu finca. Usa solo productos registrados en Agrocalidad.</p>`};
+V.tema=()=>{if(!esPrem())return V.plan();if(!eduCargar())return'<p>Cargando…</p>';const t=EDU.find(x=>x.id===ctx.t);if(!t)return V.educacion();setTimeout(eduCalc,0);
+ return`<h2>${t.t}</h2><p class="mut">${t.s}. Toca cada tema para abrirlo.</p>${t.h}<p class="mut">Información orientativa: confirma dosis y productos con tu técnico.</p>`};
+function eduCalc(){const n=id=>num(($('#'+id)||{}).value);
+ const d=$('#dr');if(d){const x=n('dd'),tri=($('#ds')||{}).value==='t';d.textContent=x>0?f0(1e4/(x*x*(tri?0.866:1)))+' plantas por hectárea':''}
+ const r=$('#fr');if(r){const k=n('fn'),l=n('fp'),h=n('fh')||1;if(k>0&&l>0){const kg=k/l*100*h;r.textContent=f0(kg)+' kg de producto ('+f2(kg/50)+' sacos de 50 kg)'}else r.textContent=''}}
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#calcDens,#calcFert'))eduCalc()});
+document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('#calcDens,#calcFert'))eduCalc()});
 
 // --- mapa para ubicar la finca ---
 let LL=null,mapa=null,marca=null;
@@ -796,6 +813,7 @@ document.addEventListener('click',ev=>{
  if(a==='verInforme')return go('informeVer',{id:b.dataset.id});
  if(a==='delPrestamo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar el préstamo y sus abonos';return}abonosDe(b.dataset.id).forEach(x=>del('abonos',x.id));del('prestamos',b.dataset.id);toast('Préstamo borrado');back();return}
  if(a==='claveMiembro'){(async()=>{if(!online()||!await fbInit())return toast('Necesitas internet');const t=subDe(b.dataset.r);try{await fb.sendPasswordResetEmail(auth,aliasDe(S.cuenta.email,t));toast('Te enviamos un correo a '+S.cuenta.email+' para ponerle una clave nueva al '+SUBS[t].n)}catch(e){toast('No se pudo enviar el correo')}})();return}
+ if(a==='tema'){go('tema',{t:b.dataset.t});return}
  if(a==='conHuella'){conHuella();return}
  if(a==='activarHuella'){activarHuella().then(ok=>{if(ok&&view==='huella')home();else render()});return}
  if(a==='noHuella'){S.huellaNo=true;save();home();return}
