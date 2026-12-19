@@ -95,6 +95,7 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .tplan{width:100%;border-collapse:collapse;font-size:14px}.tplan th,.tplan td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:center}.tplan td:first-child{text-align:left}
 .vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pick label{margin:0;font-weight:600}.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick span{display:flex;align-items:center;min-height:52px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}.pick input:checked+span{background:var(--g2);border-color:var(--g2);color:#fff}.pick input:focus-visible+span{outline:3px solid var(--y)}.nuevo summary{min-height:44px;padding:10px 0;color:var(--g2);font-weight:600}
+.opt.prem{border-left-color:#c2410c}
 </style>
 </head>
 <body>
@@ -148,6 +149,7 @@ if(S.cuenta&&(!S.cuenta.consent||!S.owner))S.cuenta=null;
 const planId=()=>S.adminApp&&S.vista&&PLANES[S.vista]?S.vista:S.plan;
 const plan=()=>PLANES[planId()]||PLANES.gratis;
 const esPro=()=>planId()==='pro'||planId()==='premium';
+const esPrem=()=>planId()==='premium';
 const claveOk=c=>c.length>=8&&/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(c)&&/\d/.test(c)&&/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]/.test(c);
 const CLAVE_TXT='Mínimo 8 caracteres, con letras, números y un signo (por ejemplo: Banano#2026)';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No se pudo guardar en este celular')}};
@@ -168,9 +170,9 @@ function cfgChanged(){S.cfgMod=Date.now();S.cfgDirty=true}
 const colsRol=()=>rol==='admin'?['calib','enfunde']:rol==='fito'?['informes']:COLS;
 const limpio=o=>JSON.parse(JSON.stringify(o));
 const miUid=()=>rol==='admin'?S.cuenta.mayordomo:rol==='fito'?S.cuenta.fito:S.owner;
-async function pushCuenta(){const c=S.cuenta;await fb.setDoc(fb.doc(db,'cuentas',S.owner),limpio({nombre:c.nombre||'',email:c.email,consent:c.consent||null,mayordomo:c.mayordomo||'',fito:c.fito||'',plan:S.plan,fincas:S.fincas,enfundadores:S.enfundadores,metaRatio:S.metaRatio,cfgMod:S.cfgMod||Date.now()}),{merge:true});S.cfgDirty=false}
+async function pushCuenta(){const c=S.cuenta;await fb.setDoc(fb.doc(db,'cuentas',S.owner),limpio({nombre:c.nombre||'',email:c.email,consent:c.consent||null,mayordomo:c.mayordomo||'',fito:c.fito||'',plan:S.plan,fincas:S.fincas,enfundadores:S.enfundadores,metaRatio:S.metaRatio,presu:S.presu||{},ubic:S.ubic||{},cfgMod:S.cfgMod||Date.now()}),{merge:true});S.cfgDirty=false}
 async function pullCuenta(){const d=await fb.getDocFromServer(fb.doc(db,'cuentas',S.owner));if(!d.exists()){if(rol==='dueno')S.cfgDirty=true;return}
- const r=d.data();if(rol!=='dueno'||(!S.cfgDirty&&(r.cfgMod||0)>(S.cfgMod||0))){S.fincas=r.fincas||[];S.enfundadores=r.enfundadores||[];S.metaRatio=r.metaRatio||1.3;S.plan=r.plan==='pagado'?'premium':(r.plan||'gratis');S.cfgMod=r.cfgMod||0}
+ const r=d.data();if(rol!=='dueno'||(!S.cfgDirty&&(r.cfgMod||0)>(S.cfgMod||0))){S.fincas=r.fincas||[];S.enfundadores=r.enfundadores||[];S.metaRatio=r.metaRatio||1.3;S.presu=r.presu||{};S.ubic=r.ubic||{};S.plan=r.plan==='pagado'?'premium':(r.plan||'gratis');S.cfgMod=r.cfgMod||0}
  S.cuenta.nombre=r.nombre||S.cuenta.nombre;S.cuenta.mayordomo=r.mayordomo||'';S.cuenta.fito=r.fito||'';if(!S.cuenta.consent)S.cuenta.consent=r.consent||{fecha:'',version:'dueño'}}
 async function pullSpot(){S.lastSrv=S.lastSrv||{};const q=fb.query(fb.collection(db,'spot'),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv.spot||0)));const sn=await fb.getDocsFromServer(q);let n=0;
  sn.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv.spot||0))S.lastSrv.spot=ms;const i=S.spotG.findIndex(x=>x.id===o.id);if(i<0)S.spotG.push(o);else S.spotG[i]=o;n++});return n}
@@ -219,20 +221,21 @@ const ingreso=e=>num(e.caja1)*num(e.precio1)+num(e.caja2)*num(e.precio2)+num(e.c
 const spotUlt=()=>live('spotG').sort((a,b)=>b.fecha.localeCompare(a.fecha)||(b.creado||0)-(a.creado||0))[0];
 const spotHoy=()=>{const s=spotUlt();return s?num(s.precio):''};
 
-function kpis(fid,ws){
- const em=live('embarques').filter(x=>inF(fid,x)&&ws.has(semana(x.fecha)));
- const ga=live('gastos').filter(x=>inF(fid,x)&&ws.has(semana(x.fecha)));
- const oi=live('ingresos').filter(x=>inF(fid,x)&&ws.has(semana(x.fecha))).reduce((s,x)=>s+num(x.monto),0);
+const kpis=(fid,ws)=>kpisP(fid,f=>ws.has(semana(f)),ws.size);
+function kpisP(fid,pred,nsem){
+ const em=live('embarques').filter(x=>inF(fid,x)&&pred(x.fecha));
+ const ga=live('gastos').filter(x=>inF(fid,x)&&pred(x.fecha));
+ const oi=live('ingresos').filter(x=>inF(fid,x)&&pred(x.fecha)).reduce((s,x)=>s+num(x.monto),0);
  const rac=em.reduce((s,e)=>s+num(e.racimos),0),cx=em.reduce((s,e)=>s+cajasExp(e),0),ch=em.reduce((s,e)=>s+num(e.chilenas),0);
  const ingV=em.reduce((s,e)=>s+ingreso(e),0),ing=ingV+oi;
- const alq=alqSem(fid)*ws.size;
+ const alq=alqSem(fid)*nsem;
  const porGrupo={};ga.forEach(g=>{const k=grupoDe(g.rubro);porGrupo[k]=(porGrupo[k]||0)+num(g.monto)});
  if(alq)porGrupo['Alquiler']=alq;
  const gas=Object.values(porGrupo).reduce((a,b)=>a+b,0),ha=haDe(fid),tot=cx+ch;
  const semConEmb=new Set(em.map(e=>semana(e.fecha))).size;
  return{em,rac,cx,ch,ing,ingV,oi,gas,ha,porGrupo,semConEmb,
   ratio:rac?cx/rac:null,
-  cajaHaAnio:ha&&semConEmb?cx/ws.size*52/ha:null,
+  cajaHaAnio:ha&&semConEmb?cx/nsem*52/ha:null,
   costoCaja:tot?gas/tot:null,margenCaja:tot?(ingV-gas)/tot:null,
   pctChil:tot?ch/tot*100:null,utilidad:ing-gas};
 }
@@ -294,7 +297,9 @@ V.plan=()=>{const fila=(t,a,b,c)=>`<tr><td>${t}</td><td>${a}</td><td>${b}</td><t
  ${fila('Préstamos a trabajadores','—','Sí','Sí')}
  ${fila('Fito: informe por lote','—','Sí','Sí')}
  ${fila('Precio spot','—','Sí','Sí')}
- ${fila('Clima por ciudad','—','Pronto','Pronto')}</tbody></table></div>
+ ${fila('Exportar a Excel y PDF con resumen','—','Sí','Sí')}
+ ${fila('Clima y alerta de Sigatoka','—','—','Sí')}
+ ${fila('Presupuesto y alertas de gasto','—','—','Sí')}</tbody></table></div>
  <div class="card"><p>El pago dentro de la app llegará pronto. Mientras tanto, si tienes un código de activación, escríbelo aquí.</p>
  <form data-form="codigo"><label>Código de activación</label><input name="codigo" autocomplete="off" required><button class="big y">Activar plan</button></form></div>`};
 
@@ -308,9 +313,9 @@ V.inicio=()=>{
   ${elegirb('campo','Datos de campo','Enfunde y calibración','',{titulo:'Datos de campo: ¿en qué finca?'})}
   ${elegirb('reporte','Resultados','Finanzas y KPIs','alt',{p:1,t:n>1,titulo:'Resultados: ¿de qué finca?'})}
   ${btn('addfinca','Agregar finca',`${n} de ${max} fincas`,'alt')}
-  ${esPro()?navb('prestamos','Préstamos','A trabajadores y abonos','pro')+navb('fito','Fito','Informes por lote','pro')+navb('spot','Precio spot',sp?usd(num(sp.precio))+' · '+fechaTxt(sp.fecha):'Sin precio aún','pro'):''}
+  ${esPrem()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'prem',{titulo:'Clima: ¿de qué finca?'})+elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}${esPro()?navb('prestamos','Préstamos','A trabajadores y abonos','pro')+navb('fito','Fito','Informes por lote','pro')+navb('spot','Precio spot',sp?usd(num(sp.precio))+' · '+fechaTxt(sp.fecha):'Sin precio aún','pro'):''}
  </div>
- ${esPro()?'':`<button class="sec wide" data-act="nav" data-v="plan">Préstamos, Fito y Precio spot vienen en el plan Pro</button>`}
+ ${esPro()?navb('exportar','Exportar Excel y PDF','Resumen para el contador o el banco','pro'):`<button class="sec wide" data-act="nav" data-v="plan">Préstamos, Fito, Precio spot y Exportar vienen en el plan Pro</button>`}
  <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="salir">Salir</button></div>`;
 };
 V.elegir=(c=ctx)=>{
@@ -437,7 +442,7 @@ V.reporte=()=>{
  ${kc('Costo por caja',a.costoCaja==null?'—':usd(a.costoCaja),'Precio mínimo oficial: $7,50')}
  ${kc('Cajas a chilenas',a.pctChil==null?'—':f2(a.pctChil)+'%','De todas las cajas')}
  </div>
- <p class="mut">${f2(a.ha)} ha${esPro()&&spotHoy()?' · precio spot '+usd(spotHoy()):''}</p>`;
+ <p class="mut">${f2(a.ha)} ha${esPro()&&spotHoy()?' · precio spot '+usd(spotHoy()):''}</p>${esPro()?'<button class="sec wide" data-act="nav" data-v="exportar">Exportar a Excel o PDF</button>':''}`;
 };
 V.repPersonal=()=>{const w=ctx.w||semana(today());
  const sum=(ws)=>{const g=live('gastos').filter(x=>x.finca==='personal'&&ws.has(semana(x.fecha))),i=live('ingresos').filter(x=>x.finca==='personal'&&ws.has(semana(x.fecha)));
@@ -500,6 +505,108 @@ V.spot=()=>{if(!esPro())return V.plan();const h=live('spotG').sort((a,b)=>b.fech
  ${h.length>1?`<h3>Historial</h3><ul class="list card">${h.slice(0,20).map(s=>`<li><div>${fechaTxt(s.fecha)}${s.nota?`<small>${esc(s.nota)}</small>`:''}</div><b>${usd(num(s.precio))}</b></li>`).join('')}</ul>`:''}
  <p class="mut">El precio lo actualiza el administrador de BananAI cada dos días. Aparece como precio sugerido en cada venta.</p>`};
 
+// --- exportar (Pro) ---
+const PERIODOS=[['mes','Este mes'],['mesAnt','Mes anterior'],['4s','Últimas 4 semanas'],['anio','Este año'],['todo','Todo']];
+function rango(id){const t=new Date(),y=t.getFullYear(),m=t.getMonth();const D=d=>ymd(d);
+ if(id==='mes')return[D(new Date(y,m,1)),today()];if(id==='mesAnt')return[D(new Date(y,m-1,1)),D(new Date(y,m,0))];
+ if(id==='4s'){const d=new Date(t);d.setDate(d.getDate()-27);return[D(d),today()]}if(id==='anio')return[D(new Date(y,0,1)),today()];
+ const all=COLS.flatMap(k=>live(k).map(x=>x.fecha)).filter(Boolean).sort();return[all[0]||today(),today()]}
+const nsemDe=(d,h)=>Math.max(1,((pd(h)-pd(d))/864e5+1)/7);
+function resumen(per){const[d,h]=rango(per),pred=f=>f>=d&&f<=h,ns=nsemDe(d,h);
+ const fincas=S.fincas.map(f=>({f,k:kpisP(f.id,pred,ns)}));const tot=S.fincas.length>1?kpisP('todas',pred,ns):null;
+ const pg=live('gastos').filter(x=>x.finca==='personal'&&pred(x.fecha)),pi=live('ingresos').filter(x=>x.finca==='personal'&&pred(x.fecha));
+ const pers={g:pg.reduce((s,x)=>s+num(x.monto),0),i:pi.reduce((s,x)=>s+num(x.monto),0),por:{}};pg.forEach(x=>pers.por[x.rubro]=(pers.por[x.rubro]||0)+num(x.monto));
+ const pres=live('prestamos').filter(p=>saldo(p)>0.005).map(p=>({t:p.trabajador,m:num(p.monto),s:saldo(p),f:p.fecha,mo:p.motivo}));
+ return{d,h,pred,fincas,tot,pers,pres,label:(PERIODOS.find(x=>x[0]===per)||[])[1]}}
+V.exportar=()=>{if(!esPro())return V.plan();const per=ctx.per||'mes',r=resumen(per);
+ return`<h2>Exportar</h2><label>Período</label><div class="pick">${PERIODOS.map(([k,t])=>`<label><input type="radio" name="per" value="${k}" ${k===per?'checked':''} data-act="per"><span>${t}</span></label>`).join('')}</div>
+ <p class="mut">Del ${fechaTxt(r.d)} al ${fechaTxt(r.h)}</p>
+ <div class="card"><ul class="list">${r.fincas.map(({f,k})=>`<li><div>${esc(f.nombre)}<small>${f0(k.cx)} cajas · ratio ${k.ratio?f2(k.ratio):'—'} · costo/caja ${k.costoCaja?usd(k.costoCaja):'—'}</small></div><b class="${k.utilidad<0?'neg':''}">${usd(k.utilidad)}</b></li>`).join('')}
+ ${r.pers.g||r.pers.i?`<li><div>Cuenta personal<small>Ingresos ${usd(r.pers.i)} · gastos ${usd(r.pers.g)}</small></div><b>${usd(r.pers.i-r.pers.g)}</b></li>`:''}</ul></div>
+ <button class="big" data-act="xls" data-per="${per}">Descargar Excel</button><button class="big y" data-act="pdf" data-per="${per}">Descargar PDF</button>
+ <p class="mut">El Excel trae una hoja de resumen y una hoja por cada tipo de dato. El PDF es un resumen listo para imprimir o enviar.</p>`};
+let EXP=null;const expLib=async()=>EXP||(EXP=await import('./exp.js'));
+async function bajar(blob,nombre){try{const f=new File([blob],nombre,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)&&!window.__noShare){try{await navigator.share({files:[f],title:nombre});return}catch(e){if(e.name==='AbortError')return}}}catch(e){}
+ const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nombre;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+const nomArch=(per,ext)=>'BananAI_'+per+'_'+today()+'.'+ext;
+async function exportXls(per){const L=await expLib(),r=resumen(per),B=v=>({value:v,fontWeight:'bold'}),N=v=>v==null||v===''?null:{value:Math.round(num(v)*100)/100,type:Number},T=v=>v==null||v===''?null:{value:String(v)};
+ const res=[[B('BananAI · Resumen '+(r.label||'')),null],[T('Del '+r.d+' al '+r.h),null],[null],
+  [B('Finca'),B('Ingresos $'),B('Egresos $'),B('Utilidad $'),B('Racimos'),B('Cajas exportadas'),B('Chilenas'),B('Ratio'),B('Costo por caja $'),B('Margen por caja $')],
+  ...[...r.fincas.map(x=>[x.f.nombre,x.k]),...(r.tot?[['Todas las fincas',r.tot]]:[])].map(([n,k])=>[T(n),N(k.ing),N(k.gas),N(k.utilidad),N(k.rac),N(k.cx),N(k.ch),N(k.ratio),N(k.costoCaja),N(k.margenCaja)]),
+  [null],[B('Egresos por tipo'),...r.fincas.map(x=>B(x.f.nombre))],
+  ...[...new Set(r.fincas.flatMap(x=>Object.keys(x.k.porGrupo)))].map(g=>[T(g),...r.fincas.map(x=>N(x.k.porGrupo[g]||0))]),
+  [null],[B('Cuenta personal'),B('Monto $')],[T('Ingresos'),N(r.pers.i)],[T('Gastos'),N(r.pers.g)],...Object.entries(r.pers.por).map(([k,v])=>[T('  '+k),N(v)]),
+  [null],[B('Préstamos por cobrar'),B('Prestado $'),B('Debe $'),B('Fecha'),B('Motivo')],...r.pres.map(p=>[T(p.t),N(p.m),N(p.s),T(p.f),T(p.mo)])];
+ const hoja=(cols,rows)=>[cols.map(B),...rows.map(rw=>rw.map(v=>typeof v==='number'?N(v):T(v)))];
+ const en=k=>live(k).filter(x=>r.pred(x.fecha)).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+ const sheets=[{sheet:'Resumen',data:res},
+  {sheet:'Ventas',data:hoja(['Fecha','Semana','Finca','Racimos','Caja 1','Precio 1','Caja 2','Precio 2','Chilenas','Precio chilena','Ratio','Ingreso $','Empresa'],en('embarques').map(e=>[e.fecha,semana(e.fecha)%100,fname(e.finca),num(e.racimos),num(e.caja1),num(e.precio1),num(e.caja2),num(e.precio2),num(e.chilenas),num(e.precioChil),num(e.racimos)?cajasExp(e)/num(e.racimos):'',ingreso(e),e.empresa]))},
+  {sheet:'Egresos',data:hoja(['Fecha','Semana','Finca','Tipo','Rubro','Monto $','Detalle'],en('gastos').map(g=>[g.fecha,semana(g.fecha)%100,fname(g.finca),grupoKey(g),g.rubro,num(g.monto),g.detalle]))},
+  {sheet:'Otros ingresos',data:hoja(['Fecha','Finca','Concepto','Monto $','Detalle'],en('ingresos').map(g=>[g.fecha,fname(g.finca),g.concepto,num(g.monto),g.detalle]))},
+  {sheet:'Enfunde',data:hoja(['Fecha','Semana','Finca','Enfundador','Racimos','Cinta'],en('enfunde').map(e=>[e.fecha,semana(e.fecha)%100,fname(e.finca),e.enfundador,num(e.racimos),e.cinta]))},
+  {sheet:'Calibración',data:hoja(['Fecha','Finca','Racimos calibrados'],en('calib').map(c=>[c.fecha,fname(c.finca),num(c.racimos)]))},
+  {sheet:'Préstamos',data:hoja(['Fecha','Trabajador','Motivo','Prestado $','Abonado $','Debe $'],live('prestamos').map(p=>[p.fecha,p.trabajador,p.motivo,num(p.monto),num(p.monto)-saldo(p),saldo(p)]))},
+  {sheet:'Abonos',data:hoja(['Fecha','Trabajador','Monto $','Nota'],en('abonos').map(a=>[a.fecha,(live('prestamos').find(p=>p.id===a.prestamo)||{}).trabajador,num(a.monto),a.nota]))},
+  {sheet:'Informes fito',data:hoja(['Fecha','Finca','Lote','Autor',...LABORES,'Resumen'],en('informes').map(i=>[i.fecha,fname(i.finca),i.lote,i.autor,...LABORES.map(l=>{const x=(i.labores||{})[l]||{};return[x.e,x.o].filter(Boolean).join(': ')}),i.resumen]))}];
+ const blob=await L.writeExcelFile(sheets).toBlob();await bajar(blob,nomArch(per,'xlsx'))}
+async function exportPdf(per){const L=await expLib(),r=resumen(per),doc=new L.jsPDF({unit:'pt',format:'a4'}),m=n=>usd(n).replace('−','-');
+ doc.setFillColor(29,77,43);doc.rect(0,0,595,64,'F');doc.setTextColor(255,255,255);doc.setFontSize(20);doc.text('BananAI',40,40);doc.setFontSize(11);doc.text('Resumen '+(r.label||'').toLowerCase()+' · del '+r.d+' al '+r.h,140,40);
+ doc.setTextColor(20,32,26);doc.setFontSize(10);doc.text((S.cuenta.nombre||'')+' · generado el '+today(),40,84);
+ const at=(o)=>{L.autoTable(doc,{theme:'grid',styles:{fontSize:9,cellPadding:4},headStyles:{fillColor:[47,122,69]},margin:{left:40,right:40},...o})};
+ const yy=()=>doc.lastAutoTable?doc.lastAutoTable.finalY+22:100;
+ doc.setFontSize(13);doc.text('Resultados por finca',40,104);
+ at({startY:112,head:[['Finca','Ingresos','Egresos','Utilidad','Cajas','Ratio','Costo/caja','Margen/caja']],body:[...r.fincas.map(x=>[x.f.nombre,x.k]),...(r.tot?[['Todas',r.tot]]:[])].map(([n,k])=>[n,m(k.ing),m(k.gas),m(k.utilidad),f0(k.cx),k.ratio?f2(k.ratio):'—',k.costoCaja?m(k.costoCaja):'—',k.margenCaja?m(k.margenCaja):'—'])});
+ const gr=[...new Set(r.fincas.flatMap(x=>Object.keys(x.k.porGrupo)))];
+ if(gr.length){doc.setFontSize(13);doc.text('Egresos por tipo',40,yy());at({startY:yy()+8,head:[['Tipo',...r.fincas.map(x=>x.f.nombre)]],body:gr.map(g=>[g,...r.fincas.map(x=>m(x.k.porGrupo[g]||0))])})}
+ if(r.pers.g||r.pers.i){doc.setFontSize(13);doc.text('Cuenta personal',40,yy());at({startY:yy()+8,head:[['Concepto','Monto']],body:[['Ingresos',m(r.pers.i)],['Gastos',m(r.pers.g)],...Object.entries(r.pers.por).map(([k,v])=>['  '+k,m(v)]),['Saldo',m(r.pers.i-r.pers.g)]]})}
+ if(r.pres.length){doc.setFontSize(13);doc.text('Préstamos por cobrar',40,yy());at({startY:yy()+8,head:[['Trabajador','Fecha','Motivo','Prestado','Debe']],body:r.pres.map(p=>[p.t,p.f,p.mo||'',m(p.m),m(p.s)])})}
+ doc.setFontSize(8);doc.setTextColor(120);doc.text('Ecuador 2023: 2.041 cajas por hectárea al año (AEBE). Precio mínimo oficial 2026: $7,50 por caja 22XU.',40,820);
+ await bajar(doc.output('blob'),nomArch(per,'pdf'))}
+
+// --- presupuesto (Premium) ---
+const grupoKey=x=>x.finca==='personal'?x.rubro:grupoDe(x.rubro);
+const gruposDe=fid=>fid==='personal'?GASTOS_P:GRUPOS.map(g=>g[0]);
+const mesDe=f=>String(f).slice(0,7);
+const gastoMes=(fid,g,mes)=>live('gastos').filter(x=>x.finca===fid&&mesDe(x.fecha)===mes&&grupoKey(x)===g).reduce((s,x)=>s+num(x.monto),0);
+function avisoPresu(fid,g,fecha){const lim=num(((S.presu||{})[fid]||{})[g]);if(!lim)return'';const u=gastoMes(fid,g,mesDe(fecha)),p=u/lim*100;
+ if(p<80)return'';return`<div class="k rec ${p>100?'bad':'mid'}"><small>Presupuesto de ${esc(g)} este mes</small><strong>${f0(p)}%</strong><span>${p>100?'Te pasaste por '+usd(u-lim):'Te quedan '+usd(lim-u)} · gastado ${usd(u)} de ${usd(lim)}</span></div>`}
+function alertasPresu(){const mes=mesDe(today());let n=0;for(const[fid,o]of Object.entries(S.presu||{}))for(const[g,l]of Object.entries(o))if(num(l)&&gastoMes(fid,g,mes)>num(l))n++;return n?`⚠ ${n} ${n===1?'rubro pasado':'rubros pasados'} este mes`:''}
+V.presupuesto=()=>{if(!esPrem())return V.plan();const mes=mesDe(today()),pr=(S.presu||{})[finca]||{};
+ return`<h2>Presupuesto · ${esc(fname(finca))}</h2><p class="mut">Límite de gasto por mes. Te avisamos al llegar al 80% y cuando te pases.</p>
+ <div class="card">${gruposDe(finca).map(g=>{const l=num(pr[g]),u=gastoMes(finca,g,mes),p=l?u/l*100:0;return`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(g)}</span><b class="${l&&p>100?'neg':''}">${usd(u)}${l?' de '+usd(l):''}</b></div>${l?`<div class="bar"><i style="width:${Math.min(100,p).toFixed(0)}%;background:${p>100?'var(--r)':p>=80?'var(--y)':'var(--g2)'}"></i></div>`:''}</div>`}).join('')}</div>
+ <form class="card" data-form="presu"><h3>Límites por mes ($)</h3>${gruposDe(finca).map((g,i)=>`<div class="two"><div style="align-self:center">${esc(g)}</div><div><input name="p${i}" inputmode="decimal" value="${pr[g]||''}" placeholder="Sin límite" aria-label="Límite de ${esc(g)}"></div></div>`).join('')}<button class="big">Guardar presupuesto</button></form>`};
+
+// --- clima y Sigatoka (Premium) ---
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error('http '+r.status);return r.json()}
+function riesgo(c){if(!c||!c.hourly)return null;const h=c.hourly,n=h.time.length,dias={};
+ for(let i=0;i<n;i++){const d=h.time[i].slice(0,10);dias[d]=dias[d]||{hrs:0,lluvia:0};const t=h.temperature_2m[i],rh=h.relative_humidity_2m[i];if(rh>=92&&t>=21.5&&t<=28)dias[d].hrs++;dias[d].lluvia+=num(h.precipitation[i])}
+ const hoy=today(),ks=Object.keys(dias).sort(),pas=ks.filter(k=>k<hoy).slice(-7),fut=ks.filter(k=>k>=hoy).slice(0,7);
+ const res=a=>{const hrs=a.reduce((s,k)=>s+dias[k].hrs,0)/Math.max(1,a.length),ll=a.reduce((s,k)=>s+dias[k].lluvia,0);return{hrs,ll,nivel:hrs>=10||ll>=50?'alto':hrs>=6||ll>=20?'medio':'bajo'}};
+ return{pas:res(pas),fut:res(fut),dias,fut7:fut}}
+const NIV={alto:['Alto','bad'],medio:['Medio','mid'],bajo:['Bajo','ok']};
+function riesgoTxt(){let peor=null;for(const f of S.fincas){const r=riesgo(((S.clima||{})[f.id]||{}).data);if(r&&(!peor||['bajo','medio','alto'].indexOf(r.fut.nivel)>['bajo','medio','alto'].indexOf(peor.n)))peor={n:r.fut.nivel,f:f.nombre}}return peor?`Riesgo ${NIV[peor.n][0].toLowerCase()} en ${peor.f}`:'Pronóstico y riesgo por finca'}
+const ultFumig=fid=>live('gastos').filter(x=>x.finca===fid&&/fungicida/i.test(x.rubro)).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];
+async function cargarClima(fid){const u=(S.ubic||{})[fid];if(!u||!online())return;
+ const q=`https://api.open-meteo.com/v1/forecast?latitude=${u.lat}&longitude=${u.lon}&hourly=temperature_2m,relative_humidity_2m,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&past_days=7&forecast_days=7&timezone=America%2FGuayaquil`;
+ try{const data=await getJSON(q);S.clima=S.clima||{};S.clima[fid]={t:Date.now(),data};save();if(view==='clima'&&finca===fid)render()}catch(e){toast('No se pudo cargar el clima')}}
+V.clima=()=>{if(!esPrem())return V.plan();const u=(S.ubic||{})[finca];
+ if(!u||ctx.cambiar)return`<h2>Ubicación de ${esc(F().nombre)}</h2><p class="mut">Para el clima necesitamos saber dónde está la finca.</p>
+  <button class="big y" data-act="geo">Usar mi ubicación actual</button><p class="mut">Úsalo cuando estés en la finca.</p>
+  <form class="card" data-form="ciudad"><label>O busca la ciudad o parroquia más cercana</label><input name="q" placeholder="Ej.: Machala, Pasaje, Quevedo" required><button class="big">Buscar</button></form>
+  ${(ctx.res||[]).length?`<div class="opts">${ctx.res.map((r,i)=>btn('setUbic',esc(r.name),esc([r.admin2,r.admin1].filter(Boolean).join(', ')),'',`data-i="${i}"`)).join('')}</div>`:''}`;
+ const c=(S.clima||{})[finca];if(!c||Date.now()-c.t>3*3600e3)setTimeout(()=>cargarClima(finca),0);
+ const r=c&&riesgo(c.data),fu=ultFumig(finca),dfu=fu?Math.round((pd(today())-pd(fu.fecha))/864e5):null;
+ if(!r)return`<h2>Clima · ${esc(F().nombre)}</h2><p>${online()?'Cargando pronóstico…':'Sin internet. Abre esta pantalla con señal para ver el pronóstico.'}</p><button class="sec" data-act="cambiarUbic">Cambiar ubicación (${esc(u.nombre)})</button>`;
+ const dd=c.data.daily,N=NIV[r.fut.nivel];
+ const alerta=r.fut.nivel==='alto'&&(dfu==null||dfu>=12)?`<div class="k rec bad"><small>Alerta</small><p><b>Riesgo alto de Sigatoka en los próximos días${dfu!=null?` y el último ciclo de fungicida fue hace ${dfu} días`:''}.</b> Revisa con tu fito si toca adelantar el próximo ciclo.</p></div>`:'';
+ return`<h2>Clima · ${esc(F().nombre)}</h2>
+ <div class="k rec ${N[1]}"><small>Riesgo de Sigatoka, próximos 7 días</small><strong>${N[0]}</strong><span>${r.fut.hrs.toLocaleString("es-EC",{maximumFractionDigits:1})} horas al día con humedad ≥ 92% y 21,5 a 28 °C · lluvia ${f0(r.fut.ll)} mm</span></div>
+ ${alerta}
+ <div class="kpis">${kc('Últimos 7 días',NIV[r.pas.nivel][0],r.pas.hrs.toLocaleString("es-EC",{maximumFractionDigits:1})+' h/día favorables · '+f0(r.pas.ll)+' mm',NIV[r.pas.nivel][1])}${kc('Último ciclo de fungicida',dfu==null?'—':'Hace '+dfu+' días',fu?fechaTxt(fu.fecha):'Sin aplicación anotada')}</div>
+ <h3>Pronóstico</h3><ul class="list card">${dd.time.map((t,i)=>t<today()?'':`<li><div>${pd(t).toLocaleDateString('es-EC',{weekday:'short',day:'numeric',month:'short'})}<small>${f0(dd.temperature_2m_min[i])}° a ${f0(dd.temperature_2m_max[i])}° · ${(r.dias[t]||{}).hrs||0} h favorables a Sigatoka</small></div><b>${f0(num(dd.precipitation_sum[i]))} mm${dd.precipitation_probability_max&&dd.precipitation_probability_max[i]!=null?' · '+dd.precipitation_probability_max[i]+'%':''}</b></li>`).join('')}</ul>
+ <p class="mut">Estimación orientativa con datos de Open-Meteo: la Sigatoka negra se favorece con humedad relativa sobre 92% y temperaturas entre 21,5 y 28 °C (<a href="https://revistas.tec.ac.cr/index.php/agroinn/article/download/6503/6351">fuente</a>). No reemplaza la evaluación del fito. Actualizado ${new Date(c.t).toLocaleString('es-EC',{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'})}.</p>
+ <button class="sec" data-act="cambiarUbic">Cambiar ubicación (${esc(u.nombre)})</button>`};
+
 // --- listas y ajustes ---
 const DESC={
  embarques:e=>[`${f0(num(e.racimos))} racimos → ${f0(cajasExp(e))} cajas · ratio ${num(e.racimos)?f2(cajasExp(e)/num(e.racimos)):'—'}`,`${e.fecha} · ${usd(ingreso(e))}${e.empresa?' · '+esc(e.empresa):''}`],
@@ -526,9 +633,7 @@ V.ajustes=()=>`<h2>Fincas y lotes</h2>${S.fincas.length?`<form class="card" data
  ${subForm('mayordomo','mayordomo (solo enfunde y calibración)',false)}
  ${subForm('fito','fito (solo informes de campo)',true)}
  <button class="big">Guardar claves</button></form>
- <h2>Respaldo y Excel</h2><div class="card"><button class="big" data-act="csv">Descargar para Excel</button>
- <button class="big y" data-act="copiar">Copiar respaldo</button>
- <label>Restaurar respaldo (pega aquí)</label><textarea id="resp"></textarea><button class="sec" data-act="restaurar" style="margin-top:8px">Restaurar</button></div>
+ <h2>Exportar</h2><div class="card">${esPro()?'<button class="big" data-act="nav" data-v="exportar">Exportar a Excel y PDF</button>':'<p>Exportar a Excel y PDF con resumen es parte del plan Pro.</p><button class="sec" data-act="nav" data-v="plan">Ver planes</button>'}</div>
  <div class="foot"><button class="sec" data-act="nav" data-v="privacidad">Aviso de privacidad</button><button class="sec" data-act="retirar">Retirar consentimiento y borrar datos</button></div>`;
 
 function csv(){
@@ -574,6 +679,11 @@ document.addEventListener('click',ev=>{
  if(a==='rubro')return go('costo3',{...ctx,r:b.dataset.r});
  if(a==='wk'){ctx={...ctx,w:+b.dataset.w};render();return}
  if(a==='home')return home();
+ if(a==='per'){ctx={...ctx,per:b.value};render();return}
+ if(a==='xls'||a==='pdf'){(async()=>{toast('Preparando archivo…');try{await(a==='xls'?exportXls:exportPdf)(b.dataset.per)}catch(e){console.warn(e);toast('No se pudo crear el archivo'+(online()?'':'. Ábrelo una vez con internet'))}})();return}
+ if(a==='geo'){if(!navigator.geolocation)return toast('Este celular no da la ubicación');navigator.geolocation.getCurrentPosition(p=>{S.ubic=S.ubic||{};S.ubic[finca]={lat:+p.coords.latitude.toFixed(4),lon:+p.coords.longitude.toFixed(4),nombre:'Ubicación de la finca'};cfgChanged();save();Sync.kick();ctx={};render();cargarClima(finca)},()=>toast('No se pudo obtener la ubicación. Revisa el permiso'),{enableHighAccuracy:true,timeout:15000});return}
+ if(a==='setUbic'){const r=ctx.res[+b.dataset.i];S.ubic=S.ubic||{};S.ubic[finca]={lat:r.latitude,lon:r.longitude,nombre:r.name};cfgChanged();save();Sync.kick();ctx={};render();cargarClima(finca);return}
+ if(a==='cambiarUbic'){ctx={cambiar:1};render();return}
  if(a==='vista'){S.vista=b.dataset.p;save();render();return}
  if(a==='again'){const t=ctx.again,f=finca;hist.length=0;hist.push(['inicio',{}]);finca=f;view=t;ctx={};render();scrollTo(0,0);return}
  if(a==='verPrestamo')return go('prestamo',{id:b.dataset.id});
@@ -622,11 +732,13 @@ document.addEventListener('submit',ev=>{
   const lotes=d.tipo==='m'?[{id:uid(),nombre:'Lote propio',ha:0,alq:0},{id:uid(),nombre:'Lote alquilado',ha:0,alq}]:[{id:uid(),nombre:'Toda la finca',ha,alq:d.tipo==='a'?alq:0}];
   S.fincas.push({id:uid(),nombre:d.nombre.trim(),haTotal:ha,lotes});cfgChanged();save();Sync.kick();toast('Finca guardada');home();return}
  if(k==='codigo'){(async()=>{const h=await H('codigo',d.codigo.trim().toUpperCase());const p=CODIGOS[h];if(p){S.plan=p;cfgChanged();save();Sync.kick();toast('Plan '+PLANES[p].n+' activado');home()}else toast('Código no válido')})();return}
+ if(k==='ciudad'){(async()=>{if(!online())return toast('Necesitas internet para buscar');try{const j=await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&language=es&countryCode=EC&name='+encodeURIComponent(d.q.trim()));ctx={...ctx,res:j.results||[]};if(!ctx.res.length)toast('No encontramos ese lugar');render()}catch(e){toast('No se pudo buscar')}})();return}
+ if(k==='presu'){const o={};gruposDe(finca).forEach((g,i)=>{const v=num(d['p'+i]);if(v)o[g]=v});S.presu=S.presu||{};S.presu[finca]=o;cfgChanged();save();Sync.kick();toast('Presupuesto guardado');render();return}
  if(k==='spot'){(async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para publicar el precio');const o={id:uid(),fecha:d.fecha||today(),precio:num(d.precio),nota:d.nota||'',creado:Date.now()};if(!o.precio)return toast('Escribe el precio');
   try{await fb.setDoc(fb.doc(db,'spot',o.id),{...o,srv:fb.serverTimestamp()});S.spotG.push(o);save();toast('Precio publicado');render()}catch(e){toast('No tienes permiso para publicar el precio')}})();return}
  const base={finca,fecha:d.fecha||today()};
  if(k==='gasto'){if(!num(d.monto))return toast('Escribe cuánto pagaste');add('gastos',{...base,rubro:ctx.r,monto:num(d.monto),detalle:d.detalle});
-  return go('listo',{msg:'Egreso guardado',sub:esc(fname(finca))+' · '+esc(ctx.r)+' · '+usd(num(d.monto)),otra:'Anotar otro egreso',again:'egreso'})}
+  return go('listo',{msg:'Egreso guardado',sub:esc(fname(finca))+' · '+esc(ctx.r)+' · '+usd(num(d.monto)),extra:esPrem()?avisoPresu(finca,grupoKey({finca,rubro:ctx.r}),base.fecha):'',otra:'Anotar otro egreso',again:'egreso'})}
  if(k==='ingresoOtro'){if(!num(d.monto))return toast('Escribe el monto');add('ingresos',{...base,concepto:d.concepto,monto:num(d.monto),detalle:d.detalle});
   return go('listo',{msg:'Ingreso guardado',sub:esc(fname(finca))+' · '+esc(d.concepto)+' · '+usd(num(d.monto)),otra:'Anotar otro ingreso',again:'ingreso'})}
  if(k==='venta'){const r=num(d.racimos);if(!r)return toast('Escribe los racimos');if(!cajasExp(d)&&!num(d.chilenas))return toast('Escribe las cajas');
