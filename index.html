@@ -96,6 +96,7 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pick label{margin:0;font-weight:600}.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick span{display:flex;align-items:center;min-height:52px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}.pick input:checked+span{background:var(--g2);border-color:var(--g2);color:#fff}.pick input:focus-visible+span{outline:3px solid var(--y)}.nuevo summary{min-height:44px;padding:10px 0;color:var(--g2);font-weight:600}
 .opt.prem{border-left-color:#c2410c}
+.prov .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.prov .chips a.sec{padding:8px 14px;border-radius:10px;text-decoration:none;font-size:15px}
 details.edu{background:#fff;border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 14px}details.edu summary{font-weight:700;padding:14px 0;cursor:pointer;font-size:17px}details.edu[open] summary{border-bottom:1px solid var(--line)}details.edu>div{padding:6px 0 12px;line-height:1.5}details.edu ul{padding-left:20px;margin:6px 0}details.edu li{margin:4px 0}
 .tedu{width:100%;border-collapse:collapse;margin:8px 0}.tedu td,.tedu th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}.big-num{font-size:20px;font-weight:700;color:#15803d;margin:10px 0 0}
 .mapa{height:340px;border-radius:14px;overflow:hidden;margin:10px 0;background:#dfe7d8;z-index:0;position:relative}
@@ -198,9 +199,11 @@ async function pullCuenta(){const d=await fb.getDocFromServer(fb.doc(db,'cuentas
  const yo=S.cuenta.yo;if(yo&&(((r.roles||{})[yo]!==rol&&!(rol==='admin'&&r.mayordomo===yo)&&!(rol==='fito'&&r.fito===yo))||S.plan==='gratis'))throw{code:'bananai/sin-acceso'}}
 async function pullAnuncios(){S.lastSrv=S.lastSrv||{};S.anunciosG=S.anunciosG||[];const sn=await fb.getDocsFromServer(fb.query(fb.collection(db,'anuncios'),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv.anuncios||0))));let n=0;
  sn.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv.anuncios||0))S.lastSrv.anuncios=ms;const i=S.anunciosG.findIndex(x=>x.id===o.id);if(i<0)S.anunciosG.push(o);else S.anunciosG[i]=o;n++});return n}
+async function pullProv(){S.lastSrv=S.lastSrv||{};S.provG=S.provG||[];const sn=await fb.getDocsFromServer(fb.query(fb.collection(db,'proveedores'),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv.prov||0))));let n=0;
+ sn.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv.prov||0))S.lastSrv.prov=ms;const i=S.provG.findIndex(x=>x.id===o.id);if(i<0)S.provG.push(o);else S.provG[i]=o;n++});return n}
 async function pullSpot(){S.lastSrv=S.lastSrv||{};const q=fb.query(fb.collection(db,'spot'),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv.spot||0)));const sn=await fb.getDocsFromServer(q);let n=0;
  sn.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv.spot||0))S.lastSrv.spot=ms;const i=S.spotG.findIndex(x=>x.id===o.id);if(i<0)S.spotG.push(o);else S.spotG[i]=o;n++});return n}
-const SEGUROS=['produccion','anuncios','inicio','elegir','finanzas','campo','reporte','ajustes','plan','prestamos','prestamo','fito','fitoHome','spot','informeVer'];
+const SEGUROS=['proveedores','produccion','anuncios','inicio','elegir','finanzas','campo','reporte','ajustes','plan','prestamos','prestamo','fito','fitoHome','spot','informeVer'];
 const Sync={busy:false,ok:false,
  pendientes:()=>S.outbox.length,
  listo(){const u=auth&&auth.currentUser;return!!(fb&&u&&S.owner&&S.cuenta&&u.uid===miUid())},
@@ -219,6 +222,7 @@ const Sync={busy:false,ok:false,
     snap.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv[k]||0))S.lastSrv[k]=ms;
      const arr=S[k],i=arr.findIndex(x=>x.id===o.id);if(i<0){arr.push(o);cambios++}else if((arr[i].mod||0)<(o.mod||0)){arr[i]=o;cambios++}
      if(k==='enfunde'&&o.enfundador&&rol==='dueno'){const fx=S.fincas.find(x=>x.id===o.finca);if(fx){fx.enfundadores=fx.enfundadores||[];if(!fx.enfundadores.includes(o.enfundador)){fx.enfundadores.push(o.enfundador);cfgChanged()}}}})}
+   try{cambios+=await pullProv()}catch(e){}
    if(rol==='dueno'){try{cambios+=await pullSpot()}catch(e){}try{cambios+=await pullAnuncios()}catch(e){}
     try{S.adminApp=(await fb.getDocFromServer(fb.doc(db,'admins',S.owner))).exists()}catch(e){S.adminApp=false}}
    if(S.cfgDirty&&rol==='dueno')await pushCuenta();
@@ -272,7 +276,7 @@ function go(v,c={}){hist.push([view,ctx]);view=v;ctx=c;render();scrollTo(0,0)}
 function back(){const h=hist.pop();if(!h)return;[view,ctx]=h;render();scrollTo(0,0)}
 function home(){hist.length=0;finca=null;view='inicio';ctx={};render();scrollTo(0,0)}
 const V={};
-const SINFINCA=['educacion','tema','huella','produccion','anuncios','inicio','elegir','finanzas','plan','ajustes','prestamos','prestamo','prestamoNuevo','fito','fitoHome','spot','informeVer','nuevaFinca','privacidad'];
+const SINFINCA=['provNuevo','proveedores','educacion','tema','huella','produccion','anuncios','inicio','elegir','finanzas','plan','ajustes','prestamos','prestamo','prestamoNuevo','fito','fitoHome','spot','informeVer','nuevaFinca','privacidad'];
 function render(){
  if(!rol&&!['privacidad','registro'].includes(view))view='login';
  $('#back').style.visibility=hist.length&&(rol||['privacidad','registro'].includes(view))?'visible':'hidden';
@@ -334,12 +338,12 @@ V.plan=()=>{const fila=(t,a,b,c)=>`<tr><td>${t}</td><td>${a}</td><td>${b}</td><t
 // --- inicio ---
 V.inicio=()=>{
  if(rol==='admin'){if(!esPro())return V.elegir({next:'campo',titulo:'Datos de campo: ¿en qué finca?'});
-  return`<h2>Hola${S.cuenta.yoNombre?', '+esc(S.cuenta.yoNombre.split(' ')[0]):''}</h2><div class="opts">${elegirb('campo','Datos de campo','Enfunde y calibración','y',{titulo:'Datos de campo: ¿en qué finca?'})}${elegirb('egreso','Gastos de campo','Jornales, materiales, fumigación, embarque','',{titulo:'Gasto: ¿de qué finca?'})}</div><div class="foot"><button class="sec" data-act="salir">Salir</button></div>`}
+  return`<h2>Hola${S.cuenta.yoNombre?', '+esc(S.cuenta.yoNombre.split(' ')[0]):''}</h2><div class="opts">${elegirb('campo','Datos de campo','Enfunde y calibración','y',{titulo:'Datos de campo: ¿en qué finca?'})}${elegirb('egreso','Gastos de campo','Jornales, materiales, fumigación, embarque','',{titulo:'Gasto: ¿de qué finca?'})}</div><div class="foot"><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>`}
  if(rol==='fito')return V.fitoHome();
  if(rol==='conta')return`<h2>Hola${S.cuenta.yoNombre?', '+esc(S.cuenta.yoNombre.split(' ')[0]):''}</h2><p class="mut">Eres contador de las fincas de ${esc(S.cuenta.nombre||'')}. Puedes ver todo, pero no anotar ni borrar.</p><div class="opts">
   ${elegirb('reporte','Resultados','Finanzas y KPIs','y',{p:1,t:S.fincas.length>1,titulo:'Resultados: ¿de qué finca?'})}
   ${navb('prestamos','Préstamos','A trabajadores y abonos','pro')}${navb('fito','Informes del fito','Por lote','pro')}</div>
-  <div class="foot"><button class="sec" data-act="salir">Salir</button></div>`;
+  <div class="foot"><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>`;
  const n=S.fincas.length,max=plan().max;
  return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2>${S.adminApp?`<div class="vista"><span>Ver la app como</span><div class="seg">${Object.entries(PLANES).map(([k,v])=>`<button class="sec ${planId()===k?'on':''}" data-act="vista" data-p="${k}">${v.n}</button>`).join('')}</div>${S.vista&&S.vista!==S.plan?'<p class="mut">Vista de prueba. Tu plan real no cambia.</p>':''}</div>`:''}${anuncios()}<div class="opts grid2">
   ${navb('finanzas','Finanzas',esPro()?'Ingresos, egresos y préstamos':'Ingresos y egresos','y')}
@@ -348,17 +352,17 @@ V.inicio=()=>{
   ${esPro()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'pro',{titulo:'Clima: ¿de qué finca?'}):''}${esPrem()?navb('educacion','Educación','Guía del productor bananero','prem')+elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}
  </div>
  ${esPro()?'':`<button class="sec wide" data-act="nav" data-v="plan">Clima, Préstamos, Fito, Equipo, Precio spot y Exportar vienen en el plan Pro</button>`}
- <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="salir">Salir</button></div>${pie()}`;
+ <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>${pie()}`;
 };
 V.elegir=(c=ctx)=>{
  const fs=S.fincas;
- if(!fs.length&&!c.p)return`<h2>Todavía no hay fincas</h2>${rol==='dueno'?`<div class="opts">${btn('addfinca','Agregar finca','Crea tu primera finca','y')}</div>`:'<p>El dueño debe crear la finca primero.</p>'}${rol!=='dueno'?'<button class="sec" data-act="salir">Salir</button>':''}`;
+ if(!fs.length&&!c.p)return`<h2>Todavía no hay fincas</h2>${rol==='dueno'?`<div class="opts">${btn('addfinca','Agregar finca','Crea tu primera finca','y')}</div>`:'<p>El dueño debe crear la finca primero.</p>'}${rol!=='dueno'?'<button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button>':''}`;
  return`<h2>${esc(c.titulo||'¿Qué finca?')}</h2><div class="opts">
  ${fs.map(x=>btn('pick',esc(x.nombre),f2(num(x.haTotal))+' ha','',`data-id="${esc(x.id)}" data-next="${c.next}"`)).join('')}
  ${c.t?btn('pick','Todas las fincas juntas','','alt',`data-id="todas" data-next="${c.next}"`):''}
  ${c.p?btn('pick','Cuenta personal','Fuera de las fincas','y',`data-id="personal" data-next="${c.next}"`):''}
  ${c.next==='reporte'&&esPro()?navb('exportar','Exportar Excel y PDF','Resumen de todas las fincas para el contador o el banco','pro'):''}</div>
- ${rol!=='dueno'?'<div class="foot"><button class="sec" data-act="salir">Salir</button></div>':''}`;
+ ${rol!=='dueno'?'<div class="foot"><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>':''}`;
 };
 V.finanzas=()=>`<h2>Finanzas</h2><div class="opts">
  ${elegirb('ingreso','Ingreso','Venta de banano u otro ingreso','y',{p:1,titulo:'Ingreso: ¿de qué finca?'})}
@@ -524,7 +528,7 @@ function listaInformes(inf){if(!inf.length)return'<p class="mut">Todavía no hay
  return`<ul class="list card">${inf.slice(0,40).map(i=>{const m=LABORES.filter(l=>(i.labores||{})[l]&&i.labores[l].e==='mal').length,r=LABORES.filter(l=>(i.labores||{})[l]&&i.labores[l].e==='regular').length;
   return`<li><button class="rowbtn" data-act="verInforme" data-id="${i.id}"><div>${esc(fname(i.finca))} · ${esc(i.lote||'Toda la finca')}<small>${fechaTxt(i.fecha)}${i.autor?' · '+esc(i.autor):''}</small></div><span class="chips">${m?`<i class="bad">${m} mal</i>`:''}${r?`<i class="mid">${r} regular</i>`:''}${!m&&!r?'<i class="ok">Todo bien</i>':''}</span></button></li>`}).join('')}</ul>`}
 V.fitoHome=()=>{const mios=live('informes').filter(i=>i.dev===S.dev||i.por==='fito').sort((a,b)=>b.fecha.localeCompare(a.fecha));
- return`<h2>Informe de campo</h2><div class="opts">${elegirb('informe','+ Nuevo informe','Recorrido de la finca por lote','y',{titulo:'¿Qué finca recorriste?'})}</div><h3>Mis informes</h3>${listaInformes(mios)}<div class="foot"><button class="sec" data-act="salir">Salir</button></div>`};
+ return`<h2>Informe de campo</h2><div class="opts">${elegirb('informe','+ Nuevo informe','Recorrido de la finca por lote','y',{titulo:'¿Qué finca recorriste?'})}</div><h3>Mis informes</h3>${listaInformes(mios)}<div class="foot"><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>`};
 V.informe=()=>`<h2>Informe · ${esc(F().nombre)}</h2><form class="card" data-form="informe">
  <div class="two"><div><label>Lote</label><select name="lote"><option>Toda la finca</option>${(F().lotes||[]).map(l=>`<option>${esc(l.nombre)}</option>`).join('')}</select></div><div><label>Fecha del recorrido</label><input name="fecha" type="date" value="${today()}" required></div></div>
  <label>Quién hace el informe</label><input name="autor" placeholder="Nombre del fitopatólogo o supervisor">
@@ -542,6 +546,28 @@ V.spot=()=>{if(!esPro()&&!S.adminApp)return V.plan();const h=live('spotG').sort(
  ${S.adminApp?`<form class="card" data-form="spot"><h3>Publicar precio (administrador)</h3><div class="two"><div><label>Precio ($ por caja)</label><input name="precio" inputmode="decimal" required></div><div><label>Fecha</label><input name="fecha" type="date" value="${today()}"></div></div><label>Nota (opcional)</label><input name="nota" placeholder="Caja 22XU, rango, fuente"><button class="big y">Publicar a todos los usuarios Pro</button></form>`:''}
  ${h.length>1?`<h3>Historial</h3><ul class="list card">${h.slice(0,20).map(s=>`<li><div>${fechaTxt(s.fecha)}${s.nota?`<small>${esc(s.nota)}</small>`:''}</div><b>${usd(num(s.precio))}</b></li>`).join('')}</ul>`:''}
  <p class="mut">El precio lo actualiza el administrador de BananAI cada dos días. Aparece como precio sugerido en cada venta.</p>`};
+
+// --- proveedores (todos los planes; los publica el administrador) ---
+const CATS=[['fundas','Fundas, protectores y cintas'],['agroquimicos','Agroquímicos y fertilizantes'],['drones','Fumigación con drones'],['avioneta','Fumigación aérea (avioneta)'],['carton','Cartón y materiales de empaque'],['plantas','Plantas de laboratorio y viveros'],['laboratorio','Análisis de suelo, foliar y nematodos'],['riego','Riego y drenaje'],['transporte','Transporte y fletes'],['herramientas','Herramientas, equipos y cable vía'],['asesoria','Asesoría técnica'],['certificacion','Certificaciones (GlobalG.A.P., Rainforest)']];
+const provVivos=()=>(S.provG||[]).filter(x=>x.activo!==false);
+const telLimpio=t=>{const d=String(t||'').replace(/[^\d]/g,'');return!d?'':d.startsWith('593')?d:'593'+d.replace(/^0/,'')};
+function provCard(x){const t=telLimpio(x.tel),w=linkOk(x.web);return`<li><div><b>${esc(x.nombre)}</b><small>${esc([x.zona,x.detalle].filter(Boolean).join(' · '))}</small>
+ <span class="chips">${t?`<a class="sec" href="https://wa.me/${t}" target="_blank" rel="noopener">WhatsApp</a><a class="sec" href="tel:+${t}">Llamar</a>`:''}${w?`<a class="sec" href="${esc(w)}" target="_blank" rel="noopener">Web</a>`:''}${S.adminApp&&rol==='dueno'?`<button class="del" data-act="quitarProv" data-id="${esc(x.id)}">Quitar</button>`:''}</span></div></li>`}
+V.proveedores=()=>{const all=provVivos(),cat=ctx.cat;
+ if(cat){const c=CATS.find(x=>x[0]===cat)||[cat,'Proveedores'],l=all.filter(x=>x.cat===cat).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  return`<h2>${esc(c[1])}</h2>${l.length?`<ul class="list card prov">${l.map(provCard).join('')}</ul>`:'<p class="mut">Todavía no hay proveedores en esta categoría.</p>'}${provPie()}`}
+ return`<h2>Proveedores</h2><p class="mut">Proveedores sugeridos por BananAI para tu finca.</p>
+ ${S.adminApp&&rol==='dueno'?`<button class="big y" data-act="nav" data-v="provNuevo">+ Agregar proveedor (administrador)</button>`:''}
+ <div class="opts">${CATS.map(([k,t])=>{const n=all.filter(x=>x.cat===k).length;return btn('provCat',t,n?n+(n===1?' proveedor':' proveedores'):'Próximamente','',`data-c="${k}"`)}).join('')}</div>${provPie()}`};
+const provPie=()=>`<p class="mut">Son sugerencias: compara precios y verifica que los productos estén registrados en Agrocalidad.${EMPRESA.correo?` ¿Conoces un buen proveedor? <a href="mailto:${esc(EMPRESA.correo)}?subject=${encodeURIComponent('Proveedor para BananAI')}">Recomiéndalo</a>.`:''}</p>`;
+V.provNuevo=()=>{if(!S.adminApp)return V.proveedores();return`<h2>Nuevo proveedor</h2><form class="card" data-form="prov">
+ <label>Categoría</label><select name="cat">${CATS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select>
+ <label>Nombre de la empresa o persona</label><input name="nombre" required>
+ <label>Zona o ciudad</label><input name="zona" placeholder="Machala, Pasaje, toda la Costa…">
+ <label>Teléfono o WhatsApp</label><input name="tel" inputmode="tel" placeholder="0991234567">
+ <label>Qué ofrece (corto)</label><input name="detalle" maxlength="90" placeholder="Fundas tratadas, entrega en finca">
+ <label>Página web (opcional)</label><input name="web" placeholder="https://…">
+ <button class="big y">Publicar proveedor</button></form>`};
 
 // --- educación (Premium) ---
 let EDU=null;
@@ -813,6 +839,8 @@ document.addEventListener('click',ev=>{
  if(a==='verInforme')return go('informeVer',{id:b.dataset.id});
  if(a==='delPrestamo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar el préstamo y sus abonos';return}abonosDe(b.dataset.id).forEach(x=>del('abonos',x.id));del('prestamos',b.dataset.id);toast('Préstamo borrado');back();return}
  if(a==='claveMiembro'){(async()=>{if(!online()||!await fbInit())return toast('Necesitas internet');const t=subDe(b.dataset.r);try{await fb.sendPasswordResetEmail(auth,aliasDe(S.cuenta.email,t));toast('Te enviamos un correo a '+S.cuenta.email+' para ponerle una clave nueva al '+SUBS[t].n)}catch(e){toast('No se pudo enviar el correo')}})();return}
+ if(a==='provCat'){go('proveedores',{cat:b.dataset.c});return}
+ if(a==='quitarProv'){(async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet');const x=(S.provG||[]).find(y=>y.id===b.dataset.id);if(!x)return;try{await fb.setDoc(fb.doc(db,'proveedores',x.id),{...x,activo:false,srv:fb.serverTimestamp()});x.activo=false;save();toast('Proveedor quitado');render()}catch(e){toast('No se pudo quitar')}})();return}
  if(a==='tema'){go('tema',{t:b.dataset.t});return}
  if(a==='conHuella'){conHuella();return}
  if(a==='activarHuella'){activarHuella().then(ok=>{if(ok&&view==='huella')home();else render()});return}
@@ -895,6 +923,9 @@ document.addEventListener('submit',ev=>{
   if(S.cuenta[t]){S.cuenta[t]='';delete S.cuenta[SUBS[t].h]}
   S.equipo={...(S.equipo||{}),[u]:{rol:d.rol,nombre:nom,desde:today()}};S.hEquipo={...(S.hEquipo||{}),[u]:h};cfgChanged();save();try{await pushCuenta()}catch(e){Sync.kick()}
   toast(nom+' ya puede entrar como '+SUBS[t].n);render()})();return}
+ if(k==='prov'){(async()=>{if(!S.adminApp)return;if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para publicar');const w=(d.web||'').trim();
+  const o={id:uid(),cat:d.cat,nombre:d.nombre.trim(),zona:d.zona.trim(),tel:d.tel.trim(),detalle:d.detalle.trim(),web:w?(/^https?:\/\//i.test(w)?w.replace(/^http:/i,'https:'):'https://'+w):'',activo:true,creado:Date.now()};if(!o.nombre)return toast('Escribe el nombre');
+  try{await fb.setDoc(fb.doc(db,'proveedores',o.id),{...o,srv:fb.serverTimestamp()});S.provG=[...(S.provG||[]),o];save();toast('Proveedor publicado');view='proveedores';ctx={cat:o.cat};render()}catch(e){toast('No tienes permiso para publicar proveedores')}})();return}
  if(k==='anuncio'){(async()=>{if(!S.adminApp)return;if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para publicar');const link=normLink(d.link);if(d.link.trim()&&!link)return toast('Revisa el enlace: web, WhatsApp o correo');
   const o={id:uid(),empresa:d.empresa.trim(),titulo:d.titulo.trim(),texto:d.texto.trim(),link,hasta:d.hasta||'',activo:true,creado:Date.now()};
   try{await fb.setDoc(fb.doc(db,'anuncios',o.id),{...o,srv:fb.serverTimestamp()});S.anunciosG=[...(S.anunciosG||[]),o];save();toast('Anuncio publicado');render()}catch(e){toast('No tienes permiso para publicar anuncios')}})();return}
