@@ -156,7 +156,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('
 async function H(em,c){const b=new TextEncoder().encode('bananai|'+em+'|'+c);try{const x=await crypto.subtle.digest('SHA-256',b);return[...new Uint8Array(x)].map(v=>v.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const v of b)h=(h*31+v)|0;return'x'+h}}
 const CODIGOS={'3605c8b68695665ccc7fda71dcfa702703d2e7db8ade400dc7e0ac0ed694b794':'premium','b9691c929a6136d3ff91a901caa1d46ae9f64ee7e63e0614f61debc66e1be1ed':'pro','c6cab4e417eeade3f0ac97cb613fc73ec6dd1080589424057e770a99a360fd15':'premium'};
 const live=k=>(S[k]||[]).filter(x=>!x.borrado);
-function add(k,o){o.id=uid();o.creado=Date.now();o.mod=o.creado;o.dev=S.dev;o.por=rol;S[k].push(o);S.outbox.push({k,id:o.id});save();Sync.kick();return o}
+function add(k,o){o.id=uid();o.creado=Date.now();o.mod=o.creado;o.dev=S.dev;o.por=rol;o.uid=miUid()||'';o.pn=quienSoy();if(rol==='conta'){toast('El contador solo puede ver');throw new Error('solo lectura')}S[k].push(o);S.outbox.push({k,id:o.id});save();Sync.kick();return o}
 function del(k,id){const x=S[k].find(y=>y.id===id);if(!x)return;x.borrado=true;x.mod=Date.now();S.outbox.push({k,id});save();Sync.kick()}
 
 // --- Firebase y sincronización: todo se guarda primero en el celular ---
@@ -168,12 +168,18 @@ const aliasDe=(em,t)=>{const[a,b]=em.split('@');return a+'+'+t+'@'+b};
 const online=()=>navigator.onLine;
 function cfgChanged(){S.cfgMod=Date.now();S.cfgDirty=true}
 const colsRol=()=>rol==='admin'?['calib','enfunde']:rol==='fito'?['informes']:COLS;
+const ROLD={admin:['Mayordomo','Anota enfunde y calibración. No ve ventas ni costos.'],conta:['Contador','Ve finanzas, resultados, préstamos e informes, y exporta. No puede anotar ni borrar.'],fito:['Fito','Sube informes por lote. No ve finanzas.']};
+const quienSoy=()=>rol==='dueno'?((S.cuenta&&S.cuenta.nombre)||'Dueño'):((S.cuenta&&S.cuenta.yoNombre)||(ROLD[rol]||['Equipo'])[0]);
+const porTxt=x=>x.pn||({dueno:'Dueño',admin:'Mayordomo',fito:'Fito'}[x.por]||'');
+const quien=x=>x.uid&&x.uid!==S.owner&&x.pn?' · '+esc(x.pn):!x.uid&&x.por==='admin'?' · mayordomo':!x.uid&&x.por==='fito'?' · fito':'';
+const esMio=x=>rol==='dueno'||(rol!=='conta'&&(x.uid?x.uid===miUid():x.dev===S.dev&&x.por===rol));
 const limpio=o=>JSON.parse(JSON.stringify(o));
-const miUid=()=>rol==='admin'?S.cuenta.mayordomo:rol==='fito'?S.cuenta.fito:S.owner;
-async function pushCuenta(){const c=S.cuenta;await fb.setDoc(fb.doc(db,'cuentas',S.owner),limpio({nombre:c.nombre||'',email:c.email,consent:c.consent||null,mayordomo:c.mayordomo||'',fito:c.fito||'',plan:S.plan,fincas:S.fincas,enfundadores:S.enfundadores,metaRatio:S.metaRatio,presu:S.presu||{},ubic:S.ubic||{},cfgMod:S.cfgMod||Date.now()}),{merge:true});S.cfgDirty=false}
+const miUid=()=>S.cuenta&&S.cuenta.yo?S.cuenta.yo:rol==='admin'?S.cuenta.mayordomo:rol==='fito'?S.cuenta.fito:S.owner;
+async function pushCuenta(){const c=S.cuenta;const data=limpio({nombre:c.nombre||'',email:c.email,consent:c.consent||null,mayordomo:c.mayordomo||'',fito:c.fito||'',plan:S.plan,fincas:S.fincas,enfundadores:S.enfundadores,metaRatio:S.metaRatio,presu:S.presu||{},ubic:S.ubic||{},equipo:S.equipo||{},roles:Object.fromEntries(Object.entries(S.equipo||{}).map(([u,m])=>[u,m.rol])),cfgMod:S.cfgMod||Date.now()});await fb.setDoc(fb.doc(db,'cuentas',S.owner),data,{mergeFields:Object.keys(data)});S.cfgDirty=false}
 async function pullCuenta(){const d=await fb.getDocFromServer(fb.doc(db,'cuentas',S.owner));if(!d.exists()){if(rol==='dueno')S.cfgDirty=true;return}
- const r=d.data();if(rol!=='dueno'||(!S.cfgDirty&&(r.cfgMod||0)>(S.cfgMod||0))){S.fincas=r.fincas||[];S.enfundadores=r.enfundadores||[];S.metaRatio=r.metaRatio||1.3;S.presu=r.presu||{};S.ubic=r.ubic||{};S.plan=r.plan==='pagado'?'premium':(r.plan||'gratis');S.cfgMod=r.cfgMod||0}
- S.cuenta.nombre=r.nombre||S.cuenta.nombre;S.cuenta.mayordomo=r.mayordomo||'';S.cuenta.fito=r.fito||'';if(!S.cuenta.consent)S.cuenta.consent=r.consent||{fecha:'',version:'dueño'}}
+ const r=d.data();if(rol!=='dueno'||(!S.cfgDirty&&(r.cfgMod||0)>(S.cfgMod||0))){S.fincas=r.fincas||[];S.enfundadores=r.enfundadores||[];S.metaRatio=r.metaRatio||1.3;S.presu=r.presu||{};S.ubic=r.ubic||{};S.equipo=r.equipo||{};S.plan=r.plan==='pagado'?'premium':(r.plan||'gratis');S.cfgMod=r.cfgMod||0}
+ S.cuenta.nombre=r.nombre||S.cuenta.nombre;S.cuenta.mayordomo=r.mayordomo||'';S.cuenta.fito=r.fito||'';if(!S.cuenta.consent)S.cuenta.consent=r.consent||{fecha:'',version:'dueño'};
+ if(S.cuenta.yo&&((r.roles||{})[S.cuenta.yo]!==rol||S.plan==='gratis'))throw{code:'bananai/sin-acceso'}}
 async function pullSpot(){S.lastSrv=S.lastSrv||{};const q=fb.query(fb.collection(db,'spot'),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv.spot||0)));const sn=await fb.getDocsFromServer(q);let n=0;
  sn.forEach(dd=>{const o=dd.data();const ms=o.srv?o.srv.toMillis():0;delete o.srv;if(ms>(S.lastSrv.spot||0))S.lastSrv.spot=ms;const i=S.spotG.findIndex(x=>x.id===o.id);if(i<0)S.spotG.push(o);else S.spotG[i]=o;n++});return n}
 const SEGUROS=['inicio','elegir','finanzas','campo','reporte','ajustes','plan','prestamos','prestamo','fito','fitoHome','spot','informeVer'];
@@ -185,9 +191,9 @@ const Sync={busy:false,ok:false,
    if(rol==='dueno'&&S.cfgDirty)await pushCuenta();
    await pullCuenta();
    const out=S.outbox.slice(),cols=colsRol();
-   for(let i=0;i<out.length;i+=400){const b=fb.writeBatch(db);let n=0;
-    for(const o of out.slice(i,i+400)){if(!cols.includes(o.k))continue;const r=S[o.k].find(x=>x.id===o.id);if(!r)continue;b.set(fb.doc(db,'cuentas',S.owner,o.k,r.id),{...limpio(r),srv:fb.serverTimestamp()});n++}
-    if(n)await b.commit()}
+   for(let i=0;i<out.length;i+=400){const b=fb.writeBatch(db),uno=[];
+    for(const o of out.slice(i,i+400)){if(!cols.includes(o.k)||rol==='conta')continue;const r=S[o.k].find(x=>x.id===o.id);if(!r)continue;const ref=fb.doc(db,'cuentas',S.owner,o.k,r.id),dat={...limpio(r),srv:fb.serverTimestamp()};b.set(ref,dat);uno.push([ref,dat])}
+    if(uno.length){try{await b.commit()}catch(e){if(e.code!=='permission-denied')throw e;for(const[ref,dat]of uno){try{await fb.setDoc(ref,dat)}catch(e2){console.warn('sin permiso',ref.path)}}}}}
    S.outbox=S.outbox.slice(out.length);
    S.lastSrv=S.lastSrv||{};let cambios=0;
    for(const k of cols){const q=fb.query(fb.collection(db,'cuentas',S.owner,k),fb.where('srv','>',fb.Timestamp.fromMillis(S.lastSrv[k]||0)));
@@ -199,12 +205,13 @@ const Sync={busy:false,ok:false,
     try{S.adminApp=(await fb.getDocFromServer(fb.doc(db,'admins',S.owner))).exists()}catch(e){S.adminApp=false}}
    if(S.cfgDirty&&rol==='dueno')await pushCuenta();
    save();this.ok=true;if(cambios&&SEGUROS.includes(view))render();
-  }catch(e){console.warn('sync',e);this.ok=false}
+  }catch(e){console.warn('sync',e);this.ok=false;if(S.cuenta&&S.cuenta.yo&&e.code==='bananai/sin-acceso'){this.busy=false;return sinAcceso()}}
   this.busy=false;paintSync();if(this.ok&&S.outbox.length)setTimeout(()=>this.kick(),1500)}
 };
 addEventListener('online',()=>Sync.kick());addEventListener('offline',paintSync);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)Sync.kick()});
 setInterval(()=>Sync.kick(),60000);
+function sinAcceso(){const dev=S.dev;S=structuredClone(DEF);S.dev=dev;save();rol=null;finca=null;hist.length=0;ctx={};view='login';try{fb&&fb.signOut(auth)}catch(e){}render();toast('Ya no tienes acceso a esta cuenta. Habla con el dueño.')}
 function paintSync(){const d=$('#sync');if(!d)return;const p=Sync.pendientes();const st=!rol?'':!online()?'off':!Sync.listo()?'off':p||Sync.busy?'pend':'ok';d.className='dot '+st;d.title=!online()?'Sin internet: todo se guarda en el celular y se envía al volver':!Sync.listo()?'Sin sincronizar: entra con internet':p?p+' registros por enviar':'Sincronizado'}
 
 let rol=null,finca=null,view=S.cuenta?'login':'registro',ctx={};try{ctx.email=localStorage.getItem(KEY+'.email')||''}catch(e){}
@@ -275,7 +282,7 @@ V.login=()=>`<div class="login"><h2>Bienvenido</h2>
  <label>Clave</label><input name="clave" type="password" autocomplete="current-password" required ${ctx.email?'autofocus':''}>
  <button class="big">Entrar</button></form>
  <button class="sec" data-act="olvide" style="margin-top:14px">¿Olvidaste tu clave?</button>
- <p class="mut">El mayordomo y el fito entran con el correo del dueño y su propia clave.</p>
+ <p class="mut">Si te invitaron al equipo de una finca, entra con tu correo y la clave que te dio el dueño.</p>
  <button class="big y" data-act="registro">Crear cuenta nueva</button></div>`;
 const AVISO=()=>`<div class="card legal">
  <p>Según la Ley Orgánica de Protección de Datos Personales del Ecuador (Registro Oficial 459, 26 de mayo de 2021), te informamos:</p>
@@ -293,7 +300,8 @@ V.plan=()=>{const fila=(t,a,b,c)=>`<tr><td>${t}</td><td>${a}</td><td>${b}</td><t
  <div class="card scroll"><table class="tplan"><thead><tr><th></th><th>Gratis</th><th>Pro</th><th>Premium</th></tr></thead><tbody>
  ${fila('Fincas','2','5','10')}
  ${fila('Finanzas, cuenta personal y resultados','Sí','Sí','Sí')}
- ${fila('Datos de campo y mayordomo','Sí','Sí','Sí')}
+ ${fila('Datos de campo: enfunde y calibración','Sí','Sí','Sí')}
+ ${fila('Equipo: mayordomo, contador y fito, cada uno con su correo','—','Sí','Sí')}
  ${fila('Préstamos a trabajadores','—','Sí','Sí')}
  ${fila('Fito: informe por lote','—','Sí','Sí')}
  ${fila('Precio spot','—','Sí','Sí')}
@@ -307,6 +315,10 @@ V.plan=()=>{const fila=(t,a,b,c)=>`<tr><td>${t}</td><td>${a}</td><td>${b}</td><t
 V.inicio=()=>{
  if(rol==='admin')return V.elegir({next:'campo',titulo:'Datos de campo: ¿en qué finca?'});
  if(rol==='fito')return V.fitoHome();
+ if(rol==='conta')return`<h2>Hola${S.cuenta.yoNombre?', '+esc(S.cuenta.yoNombre.split(' ')[0]):''}</h2><p class="mut">Eres contador de las fincas de ${esc(S.cuenta.nombre||'')}. Puedes ver todo, pero no anotar ni borrar.</p><div class="opts">
+  ${elegirb('reporte','Resultados','Finanzas y KPIs','y',{p:1,t:S.fincas.length>1,titulo:'Resultados: ¿de qué finca?'})}
+  ${navb('exportar','Exportar Excel y PDF','Resumen de cualquier período','pro')}${navb('prestamos','Préstamos','A trabajadores y abonos','pro')}${navb('fito','Informes del fito','Por lote','pro')}</div>
+  <div class="foot"><button class="sec" data-act="salir">Salir</button></div>`;
  const n=S.fincas.length,max=plan().max,sp=spotUlt();
  return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2>${S.adminApp?`<div class="vista"><span>Ver la app como</span><div class="seg">${Object.entries(PLANES).map(([k,v])=>`<button class="sec ${planId()===k?'on':''}" data-act="vista" data-p="${k}">${v.n}</button>`).join('')}</div>${S.vista&&S.vista!==S.plan?'<p class="mut">Vista de prueba. Tu plan real no cambia.</p>':''}</div>`:''}<div class="opts grid2">
   ${navb('finanzas','Finanzas','Ingresos y egresos','y')}
@@ -462,7 +474,7 @@ const abonosDe=id=>live('abonos').filter(a=>a.prestamo===id);
 const saldo=p=>num(p.monto)-abonosDe(p.id).reduce((s,a)=>s+num(a.monto),0);
 V.prestamos=()=>{if(!esPro())return V.plan();const ps=live('prestamos').sort((a,b)=>b.fecha.localeCompare(a.fecha));const tot=ps.reduce((s,p)=>s+Math.max(0,saldo(p)),0);
  return`<h2>Préstamos a trabajadores</h2><div class="kpis">${kc('Por cobrar',usd(tot),ps.filter(p=>saldo(p)>0.005).length+' préstamos abiertos')}${kc('Prestado en total',usd(ps.reduce((s,p)=>s+num(p.monto),0)),ps.length+' préstamos')}</div>
- <div class="opts">${navb('prestamoNuevo','+ Nuevo préstamo','Nombre, fecha, motivo y monto','y')}</div>
+ ${rol==='conta'?'':`<div class="opts">${navb('prestamoNuevo','+ Nuevo préstamo','Nombre, fecha, motivo y monto','y')}</div>`}
  ${ps.length?`<ul class="list card">${ps.map(p=>{const sd=saldo(p);return`<li><button class="rowbtn" data-act="verPrestamo" data-id="${p.id}"><div>${esc(p.trabajador)}<small>${fechaTxt(p.fecha)} · ${esc(p.motivo||'Sin motivo')} · prestó ${usd(num(p.monto))}</small></div><b class="${sd>0.005?'':'okt'}">${sd>0.005?usd(sd):'Pagado'}</b></button></li>`}).join('')}</ul>`:'<p class="mut">Todavía no hay préstamos.</p>'}`};
 V.prestamoNuevo=()=>`<h2>Nuevo préstamo</h2><form class="card" data-form="prestamo">
  <label>Nombre del trabajador</label><input name="trabajador" list="trabl" required autofocus autocomplete="off"><datalist id="trabl">${[...new Set([...S.fincas.flatMap(f=>enfDe(f.id)),...live('prestamos').map(p=>p.trabajador)])].map(e=>`<option value="${esc(e)}">`).join('')}</datalist>
@@ -473,14 +485,14 @@ V.prestamoNuevo=()=>`<h2>Nuevo préstamo</h2><form class="card" data-form="prest
 V.prestamo=()=>{const p=live('prestamos').find(x=>x.id===ctx.id);if(!p)return'<p>Préstamo no encontrado.</p>';const ab=abonosDe(p.id).sort((a,b)=>a.fecha.localeCompare(b.fecha));let deuda=num(p.monto);
  return`<h2>${esc(p.trabajador)}</h2><p class="mut">${fechaTxt(p.fecha)} · ${esc(p.motivo||'Sin motivo')}${p.fincaP?' · '+esc(fname(p.fincaP)):''}</p>
  <div class="kpis">${kc('Prestado',usd(num(p.monto)),'')}${kc('Debe',usd(Math.max(0,saldo(p))),ab.length+' abonos',saldo(p)>0.005?'mid':'ok')}</div>
- ${saldo(p)>0.005?`<form class="card" data-form="abono"><h3>Registrar abono o descuento</h3><div class="two"><div><label>Monto ($)</label><input name="monto" inputmode="decimal" required></div><div><label>Fecha</label><input name="fecha" type="date" value="${today()}" required></div></div><label>Nota (opcional)</label><input name="nota" placeholder="Descuento de rol, pago en efectivo…"><button class="big">Guardar abono</button></form>`:'<div class="card"><b>Préstamo pagado por completo.</b></div>'}
+ ${rol==='conta'&&saldo(p)>0.005?'':saldo(p)>0.005?`<form class="card" data-form="abono"><h3>Registrar abono o descuento</h3><div class="two"><div><label>Monto ($)</label><input name="monto" inputmode="decimal" required></div><div><label>Fecha</label><input name="fecha" type="date" value="${today()}" required></div></div><label>Nota (opcional)</label><input name="nota" placeholder="Descuento de rol, pago en efectivo…"><button class="big">Guardar abono</button></form>`:'<div class="card"><b>Préstamo pagado por completo.</b></div>'}
  <h3>Historial</h3><ul class="list card"><li><div>Préstamo<small>${fechaTxt(p.fecha)}</small></div><b>${usd(deuda)}</b></li>
- ${ab.map(a=>{deuda-=num(a.monto);return`<li><div>Abono ${usd(num(a.monto))}<small>${fechaTxt(a.fecha)}${a.nota?' · '+esc(a.nota):''} · queda ${usd(Math.max(0,deuda))}</small></div><button class="del" data-act="del" data-k="abonos" data-id="${a.id}">Borrar</button></li>`}).join('')}</ul>
- <button class="sec" data-act="delPrestamo" data-id="${p.id}">Borrar préstamo</button>`};
+ ${ab.map(a=>{deuda-=num(a.monto);return`<li><div>Abono ${usd(num(a.monto))}<small>${fechaTxt(a.fecha)}${a.nota?' · '+esc(a.nota):''} · queda ${usd(Math.max(0,deuda))}</small></div>${rol==='conta'?'':`<button class="del" data-act="del" data-k="abonos" data-id="${a.id}">Borrar</button>`}</li>`}).join('')}</ul>
+ ${rol==='conta'?'':`<button class="sec" data-act="delPrestamo" data-id="${p.id}">Borrar préstamo</button>`}`};
 
 // --- fito (Pro) ---
 V.fito=()=>{if(!esPro())return V.plan();const inf=live('informes').sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.creado-a.creado);
- return`<h2>Fito: informes de campo</h2>${S.cuenta.fito?'':`<div class="card"><p>El fito todavía no tiene clave. Pónsela en <b>Ajustes</b>; él entra con tu correo y su clave, y solo puede subir informes.</p><button class="sec" data-act="nav" data-v="ajustes">Ir a Ajustes</button></div>`}
+ return`<h2>Fito: informes de campo</h2>${rol!=='dueno'||S.cuenta.fito||Object.values(S.equipo||{}).some(m=>m.rol==='fito')?'':`<div class="card"><p>Agrega a tu fito en <b>Ajustes, Equipo</b>. Entra con su propio correo y solo puede subir informes.</p><button class="sec" data-act="nav" data-v="ajustes">Ir a Ajustes</button></div>`}
  ${listaInformes(inf)}`};
 function listaInformes(inf){if(!inf.length)return'<p class="mut">Todavía no hay informes.</p>';
  return`<ul class="list card">${inf.slice(0,40).map(i=>{const m=LABORES.filter(l=>(i.labores||{})[l]&&i.labores[l].e==='mal').length,r=LABORES.filter(l=>(i.labores||{})[l]&&i.labores[l].e==='regular').length;
@@ -541,10 +553,10 @@ async function exportXls(per){const L=await expLib(),r=resumen(per),B=v=>({value
  const en=k=>live(k).filter(x=>r.pred(x.fecha)).sort((a,b)=>a.fecha.localeCompare(b.fecha));
  const sheets=[{sheet:'Resumen',data:res},
   {sheet:'Ventas',data:hoja(['Fecha','Semana','Finca','Racimos','Caja 1','Precio 1','Caja 2','Precio 2','Chilenas','Precio chilena','Ratio','Ingreso $','Empresa'],en('embarques').map(e=>[e.fecha,semana(e.fecha)%100,fname(e.finca),num(e.racimos),num(e.caja1),num(e.precio1),num(e.caja2),num(e.precio2),num(e.chilenas),num(e.precioChil),num(e.racimos)?cajasExp(e)/num(e.racimos):'',ingreso(e),e.empresa]))},
-  {sheet:'Egresos',data:hoja(['Fecha','Semana','Finca','Tipo','Rubro','Monto $','Detalle'],en('gastos').map(g=>[g.fecha,semana(g.fecha)%100,fname(g.finca),grupoKey(g),g.rubro,num(g.monto),g.detalle]))},
+  {sheet:'Egresos',data:hoja(['Fecha','Semana','Finca','Tipo','Rubro','Monto $','Detalle','Anotado por'],en('gastos').map(g=>[g.fecha,semana(g.fecha)%100,fname(g.finca),grupoKey(g),g.rubro,num(g.monto),g.detalle,porTxt(g)]))},
   {sheet:'Otros ingresos',data:hoja(['Fecha','Finca','Concepto','Monto $','Detalle'],en('ingresos').map(g=>[g.fecha,fname(g.finca),g.concepto,num(g.monto),g.detalle]))},
-  {sheet:'Enfunde',data:hoja(['Fecha','Semana','Finca','Enfundador','Racimos','Cinta'],en('enfunde').map(e=>[e.fecha,semana(e.fecha)%100,fname(e.finca),e.enfundador,num(e.racimos),e.cinta]))},
-  {sheet:'Calibración',data:hoja(['Fecha','Finca','Racimos calibrados'],en('calib').map(c=>[c.fecha,fname(c.finca),num(c.racimos)]))},
+  {sheet:'Enfunde',data:hoja(['Fecha','Semana','Finca','Enfundador','Racimos','Cinta','Anotado por'],en('enfunde').map(e=>[e.fecha,semana(e.fecha)%100,fname(e.finca),e.enfundador,num(e.racimos),e.cinta,porTxt(e)]))},
+  {sheet:'Calibración',data:hoja(['Fecha','Finca','Racimos calibrados','Anotado por'],en('calib').map(c=>[c.fecha,fname(c.finca),num(c.racimos),porTxt(c)]))},
   {sheet:'Préstamos',data:hoja(['Fecha','Trabajador','Motivo','Prestado $','Abonado $','Debe $'],live('prestamos').map(p=>[p.fecha,p.trabajador,p.motivo,num(p.monto),num(p.monto)-saldo(p),saldo(p)]))},
   {sheet:'Abonos',data:hoja(['Fecha','Trabajador','Monto $','Nota'],en('abonos').map(a=>[a.fecha,(live('prestamos').find(p=>p.id===a.prestamo)||{}).trabajador,num(a.monto),a.nota]))},
   {sheet:'Informes fito',data:hoja(['Fecha','Finca','Lote','Autor',...LABORES,'Resumen'],en('informes').map(i=>[i.fecha,fname(i.finca),i.lote,i.autor,...LABORES.map(l=>{const x=(i.labores||{})[l]||{};return[x.e,x.o].filter(Boolean).join(': ')}),i.resumen]))}];
@@ -610,18 +622,28 @@ V.clima=()=>{if(!esPrem())return V.plan();const u=(S.ubic||{})[finca];
 // --- listas y ajustes ---
 const DESC={
  embarques:e=>[`${f0(num(e.racimos))} racimos → ${f0(cajasExp(e))} cajas · ratio ${num(e.racimos)?f2(cajasExp(e)/num(e.racimos)):'—'}`,`${e.fecha} · ${usd(ingreso(e))}${e.empresa?' · '+esc(e.empresa):''}`],
- gastos:g=>[`${esc(g.rubro)} · ${usd(num(g.monto))}`,`${g.fecha}${g.detalle?' · '+esc(g.detalle):''}`],
+ gastos:g=>[`${esc(g.rubro)} · ${usd(num(g.monto))}`,`${g.fecha}${g.detalle?' · '+esc(g.detalle):''}${quien(g)}`],
  ingresos:g=>[`${esc(g.concepto)} · ${usd(num(g.monto))}`,`${g.fecha}${g.detalle?' · '+esc(g.detalle):''}`],
- calib:c=>[`${f0(num(c.racimos))} racimos calibrados`,c.fecha+(c.por==='admin'?' · mayordomo':'')],
- enfunde:e=>[`${esc(e.enfundador)}: ${f0(num(e.racimos))} racimos, cinta ${esc(e.cinta)}`,e.fecha+(e.por==='admin'?' · mayordomo':'')]
+ calib:c=>[`${f0(num(c.racimos))} racimos calibrados`,c.fecha+quien(c)],
+ enfunde:e=>[`${esc(e.enfundador)}: ${f0(num(e.racimos))} racimos, cinta ${esc(e.cinta)}`,e.fecha+quien(e)]
 };
 function ultimos(k,filt=()=>true){
  const a=live(k).filter(x=>x.finca===finca&&filt(x)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.creado-a.creado).slice(0,8);
  if(!a.length)return'';
- return`<h3>Anotados recientemente</h3><ul class="list card">${a.map(x=>{const[t,s]=DESC[k](x);return`<li><div>${t}<small>${s}</small></div>${rol==='dueno'||x.dev===S.dev?`<button class="del" data-act="del" data-k="${k}" data-id="${x.id}">Borrar</button>`:''}</li>`}).join('')}</ul>`;
+ return`<h3>Anotados recientemente</h3><ul class="list card">${a.map(x=>{const[t,s]=DESC[k](x);return`<li><div>${t}<small>${s}</small></div>${esMio(x)?`<button class="del" data-act="del" data-k="${k}" data-id="${x.id}">Borrar</button>`:''}</li>`}).join('')}</ul>`;
 }
 V.listo=()=>`<div class="done"><div class="check">✓</div><h2>${esc(ctx.msg)}</h2>${ctx.sub?`<p>${ctx.sub}</p>`:''}</div>${ctx.extra||''}<div class="opts">
  ${btn('again',ctx.otra,'','y')}${btn('home','Volver al inicio','')}</div>`;
+function equipoHtml(){if(!esPro())return`<div class="card"><p>En el plan Gratis solo tú entras a la cuenta y anotas todo. Con Pro o Premium puedes agregar a tu mayordomo, contador y fito, cada uno con su propio correo y clave, y cada uno ve solo lo que le toca.</p><button class="sec" data-act="nav" data-v="plan">Ver planes</button></div>`;
+ const eq=Object.entries(S.equipo||{}),viejos=['mayordomo','fito'].filter(t=>S.cuenta[t]);
+ return`${eq.length||viejos.length?`<ul class="list card">${eq.map(([u,m])=>`<li><div>${esc(m.nombre)} · ${ROLD[m.rol][0]}<small>${esc(m.email)} · ${ROLD[m.rol][1]}</small></div><button class="del" data-act="quitar" data-u="${esc(u)}">Quitar</button></li>`).join('')}${viejos.map(t=>`<li><div>Clave antigua del ${t}<small>Entra con tu correo. Mejor agrégalo con su propio correo y quita esta clave.</small></div><button class="del" data-act="quitarViejo" data-t="${t}">Quitar</button></li>`).join('')}</ul>`:'<p class="mut">Todavía no has agregado a nadie.</p>'}
+ <form class="card" data-form="miembro"><h3>Agregar a alguien</h3>
+ <label>Nombre</label><input name="nombre" required autocomplete="off">
+ <label>Su correo</label><input name="email" type="email" required autocomplete="off">
+ <label>¿Qué hace?</label><div class="pick">${Object.entries(ROLD).map(([k,[t,dsc]],i)=>`<label><input type="radio" name="rol" value="${k}" ${i?'':'checked'}><span><b>${t}</b><br><small>${dsc}</small></span></label>`).join('')}</div>
+ <label>Clave para que entre</label><input name="clave" autocomplete="off" required>
+ <p class="mut">${CLAVE_TXT}. Dale su correo y esta clave. Después puede cambiarla con «¿Olvidaste tu clave?».</p>
+ <button class="big">Agregar al equipo</button></form>`}
 const subForm=(t,lbl,pro)=>`<label>Clave del ${lbl}</label><input name="${t}" type="password" autocomplete="new-password" ${pro&&!esPro()?'disabled placeholder="Solo plan Pro"':''}><p class="mut">${S.cuenta[t]?'Ya tiene clave. Si pones una nueva, te llega un correo para cambiarla.':'Todavía no tiene clave.'}</p>`;
 V.ajustes=()=>`<h2>Fincas y lotes</h2>${S.fincas.length?`<form class="card" data-form="fincas">${S.fincas.map((x,i)=>`<h3>${esc(x.nombre)}</h3><label>Nombre</label><input name="n_${i}" value="${esc(x.nombre)}" required>
   <label>Hectáreas en producción</label><input name="ha_${i}" inputmode="decimal" value="${x.haTotal}">
@@ -630,9 +652,8 @@ V.ajustes=()=>`<h2>Fincas y lotes</h2>${S.fincas.length?`<form class="card" data
   <button class="big">Guardar fincas</button><p class="mut">El alquiler de cada lote se reparte por semana dentro del costo por caja.</p></form>`:'<p class="mut">Todavía no tienes fincas.</p>'}
  <h2>Cuenta y claves</h2><form class="card" data-form="claves"><p>${esc(S.cuenta.nombre)} · <b>${esc(S.cuenta.email)}</b></p><p class="mut">${CLAVE_TXT}. Necesitas internet para cambiar claves.</p>
  <label>Nueva clave del dueño</label><input name="dueno" type="password" autocomplete="new-password">
- ${subForm('mayordomo','mayordomo (solo enfunde y calibración)',false)}
- ${subForm('fito','fito (solo informes de campo)',true)}
- <button class="big">Guardar claves</button></form>
+ <button class="big">Cambiar mi clave</button></form>
+ <h2>Equipo</h2>${equipoHtml()}
  <h2>Exportar</h2><div class="card">${esPro()?'<button class="big" data-act="nav" data-v="exportar">Exportar a Excel y PDF</button>':'<p>Exportar a Excel y PDF con resumen es parte del plan Pro.</p><button class="sec" data-act="nav" data-v="plan">Ver planes</button>'}</div>
  <div class="foot"><button class="sec" data-act="nav" data-v="privacidad">Aviso de privacidad</button><button class="sec" data-act="retirar">Retirar consentimiento y borrar datos</button></div>`;
 
@@ -689,6 +710,11 @@ document.addEventListener('click',ev=>{
  if(a==='verPrestamo')return go('prestamo',{id:b.dataset.id});
  if(a==='verInforme')return go('informeVer',{id:b.dataset.id});
  if(a==='delPrestamo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para borrar el préstamo y sus abonos';return}abonosDe(b.dataset.id).forEach(x=>del('abonos',x.id));del('prestamos',b.dataset.id);toast('Préstamo borrado');back();return}
+ if(a==='quitar'||a==='quitarViejo'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Toca otra vez para quitar';return}
+  (async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para quitar a alguien');
+   if(a==='quitar'){const u=b.dataset.u,m=(S.equipo||{})[u];if(!m)return;delete S.equipo[u];cfgChanged();save();try{await pushCuenta();await fb.setDoc(fb.doc(db,'perfiles',u),{owner:S.owner,rol:'',nombre:m.nombre})}catch(e){}toast(m.nombre+' ya no tiene acceso')}
+   else{const t=b.dataset.t,u=S.cuenta[t];S.cuenta[t]='';delete S.cuenta[SUBS[t].h];cfgChanged();save();try{await pushCuenta();await fb.deleteDoc(fb.doc(db,'perfiles',u))}catch(e){}toast('Clave antigua quitada')}
+   render()})();return}
  if(a==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='¿Seguro?';return}del(b.dataset.k,b.dataset.id);toast('Borrado');render();return}
  if(a==='csv'){const c=csv();if(DL){(async()=>{let n=0;for(const[k,v]of Object.entries(c)){try{await DL.save({filename:'bananai_'+k+'_'+today()+'.csv',data:'\ufeff'+v});n++}catch(e){}}toast(n?'Archivos guardados':'No se guardaron los archivos')})();return}
   for(const[k,v]of Object.entries(c)){try{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+v],{type:'text/csv'}));l.download='bananai_'+k+'_'+today()+'.csv';document.body.appendChild(l);l.click();l.remove()}catch(e){}}toast('Archivos descargados');return}
@@ -698,6 +724,7 @@ document.addEventListener('click',ev=>{
   (async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet y haber entrado con tu clave para borrar tu cuenta');
    try{for(const k of COLS){const sn=await fb.getDocsFromServer(fb.collection(db,'cuentas',S.owner,k));let bt=fb.writeBatch(db),n=0;for(const dd of sn.docs){bt.delete(dd.ref);if(++n%400===0){await bt.commit();bt=fb.writeBatch(db)}}await bt.commit()}
     for(const t of Object.keys(SUBS))if(S.cuenta[t]){try{await fb.deleteDoc(fb.doc(db,'perfiles',S.cuenta[t]))}catch(e){}}
+    for(const u of Object.keys(S.equipo||{})){try{await fb.deleteDoc(fb.doc(db,'perfiles',u))}catch(e){}}
     await fb.deleteDoc(fb.doc(db,'cuentas',S.owner));await fb.deleteUser(auth.currentUser)}catch(e){return toast(e.code==='auth/requires-recent-login'?'Sal, vuelve a entrar con tu clave y repite':'No se pudo borrar. Intenta más tarde')}
    try{localStorage.removeItem(KEY)}catch(e){}S=structuredClone(DEF);S.dev=uid();rol=null;finca=null;hist.length=0;ctx={};view='registro';render();toast('Cuenta y datos borrados')})();return}
 });
@@ -716,10 +743,18 @@ document.addEventListener('submit',ev=>{
   const entrar=r=>{rol=r;finca=null;hist.length=0;view='inicio';ctx={};try{localStorage.setItem(KEY+'.email',em)}catch(e){}save();render();Sync.kick()};
   const cambiar=()=>{if(S.cuenta&&S.cuenta.email!==em){if(S.outbox.length)return false;const dev=S.dev;S=structuredClone(DEF);S.dev=dev}return true};
   const local=async()=>{if(!S.cuenta||S.cuenta.email!==em){ctx={email:em};return toast(online()?'Correo o clave incorrecta':'Sin internet solo puedes entrar con la cuenta que ya usaste en este celular')}
-   const h=await H(em,cl);const r=h===S.cuenta.hDueno?'dueno':S.cuenta.hMay&&h===S.cuenta.hMay?'admin':S.cuenta.hFito&&h===S.cuenta.hFito?'fito':null;if(!r){ctx={email:em};return toast('Clave incorrecta')}entrar(r)};
+   const h=await H(em,cl);const r=S.cuenta.hYo&&h===S.cuenta.hYo?S.cuenta.rolYo:h===S.cuenta.hDueno?'dueno':S.cuenta.hMay&&h===S.cuenta.hMay?'admin':S.cuenta.hFito&&h===S.cuenta.hFito?'fito':null;if(!r){ctx={email:em};return toast('Clave incorrecta')}entrar(r)};
   if(!online()||!await fbInit())return local();
   const malas=['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-login-credentials','auth/invalid-email'];
-  try{const c=await fb.signInWithEmailAndPassword(auth,em,cl);if(!cambiar())return toast('Hay datos sin enviar de otra cuenta en este celular');
+  try{const c=await fb.signInWithEmailAndPassword(auth,em,cl);let pf;try{pf=await fb.getDocFromServer(fb.doc(db,'perfiles',c.user.uid))}catch(e){return local()}
+   if(pf.exists()&&pf.data().owner!==c.user.uid){const P=pf.data();if(!ROLD[P.rol]){try{await fb.signOut(auth)}catch(e){}ctx={email:em};return toast('El dueño te quitó el acceso a su cuenta')}
+    if(!cambiar())return toast('Hay datos sin enviar de otra cuenta en este celular');
+    if(S.owner!==P.owner||(S.cuenta||{}).yo!==c.user.uid){const dev=S.dev;S=structuredClone(DEF);S.dev=dev}
+    S.owner=P.owner;S.cuenta={...(S.cuenta||{}),email:em,yo:c.user.uid,rolYo:P.rol,yoNombre:P.nombre||c.user.displayName||'',hYo:await H(em,cl)};rol=P.rol;
+    try{await pullCuenta()}catch(e){if(e.code==='bananai/sin-acceso'||e.code==='permission-denied'){const P2=S.plan;sinAcceso();return toast(P2==='gratis'?'La cuenta del dueño está en plan Gratis: solo el dueño puede entrar':'Ya no tienes acceso a esta cuenta. Habla con el dueño.')}}
+    return entrar(P.rol)}
+   if(!cambiar())return toast('Hay datos sin enviar de otra cuenta en este celular');
+   if(S.cuenta&&S.cuenta.yo){const dev=S.dev;S=structuredClone(DEF);S.dev=dev}
    S.owner=c.user.uid;S.cuenta={...(S.cuenta||{}),email:em,nombre:c.user.displayName||(S.cuenta||{}).nombre||'',hDueno:await H(em,cl)};rol='dueno';try{await pullCuenta()}catch(e){}return entrar('dueno')}
   catch(e){if(e.code==='auth/network-request-failed')return local();if(e.code==='auth/too-many-requests')return toast('Demasiados intentos. Espera unos minutos');if(!malas.includes(e.code))return local()}
   for(const t of Object.keys(SUBS)){try{const c=await fb.signInWithEmailAndPassword(auth,aliasDe(em,t),cl);const pf=await fb.getDocFromServer(fb.doc(db,'perfiles',c.user.uid));if(!pf.exists())continue;
@@ -733,6 +768,17 @@ document.addEventListener('submit',ev=>{
   S.fincas.push({id:uid(),nombre:d.nombre.trim(),haTotal:ha,lotes});cfgChanged();save();Sync.kick();toast('Finca guardada');home();return}
  if(k==='codigo'){(async()=>{const h=await H('codigo',d.codigo.trim().toUpperCase());const p=CODIGOS[h];if(p){S.plan=p;cfgChanged();save();Sync.kick();toast('Plan '+PLANES[p].n+' activado');home()}else toast('Código no válido')})();return}
  if(k==='ciudad'){(async()=>{if(!online())return toast('Necesitas internet para buscar');try{const j=await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&language=es&countryCode=EC&name='+encodeURIComponent(d.q.trim()));ctx={...ctx,res:j.results||[]};if(!ctx.res.length)toast('No encontramos ese lugar');render()}catch(e){toast('No se pudo buscar')}})();return}
+ if(k==='miembro'){(async()=>{if(!esPro())return go('plan');const em=d.email.trim().toLowerCase(),nom=d.nombre.trim();if(!nom)return toast('Escribe el nombre');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return toast('Revisa el correo');if(em===S.cuenta.email)return toast('Ese es tu propio correo');if(!ROLD[d.rol])return toast('Elige qué hace');if(!claveOk(d.clave))return toast(CLAVE_TXT);
+  if(Object.values(S.equipo||{}).some(m=>m.email===em))return toast('Esa persona ya está en tu equipo');
+  if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para agregar a alguien');
+  const app2=fb.initializeApp(FBCONF,'m'+Date.now()),a2=fb.getAuth(app2);let u=null,err=null;
+  try{const c=await fb.createUserWithEmailAndPassword(a2,em,d.clave);u=c.user.uid;try{await fb.updateProfile(c.user,{displayName:nom})}catch(e){}}
+  catch(e){err=e.code;if(err==='auth/email-already-in-use'){try{u=(await fb.signInWithEmailAndPassword(a2,em,d.clave)).user.uid}catch(e2){}}}
+  try{await fb.signOut(a2)}catch(e){}try{await fb.deleteApp(app2)}catch(e){}
+  if(!u)return toast(err==='auth/email-already-in-use'?'Ese correo ya tiene cuenta en BananAI con otra clave. Pídele su clave o usa otro correo.':err==='auth/invalid-email'?'Revisa el correo':'No se pudo agregar ('+(err||'error')+')');
+  try{await fb.setDoc(fb.doc(db,'perfiles',u),{owner:S.owner,rol:d.rol,nombre:nom})}catch(e){return toast('Esa persona ya está en el equipo de otra cuenta')}
+  S.equipo={...(S.equipo||{}),[u]:{rol:d.rol,nombre:nom,email:em,desde:today()}};cfgChanged();save();try{await pushCuenta()}catch(e){Sync.kick()}
+  toast(nom+' fue agregado como '+ROLD[d.rol][0].toLowerCase());render()})();return}
  if(k==='presu'){const o={};gruposDe(finca).forEach((g,i)=>{const v=num(d['p'+i]);if(v)o[g]=v});S.presu=S.presu||{};S.presu[finca]=o;cfgChanged();save();Sync.kick();toast('Presupuesto guardado');render();return}
  if(k==='spot'){(async()=>{if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet para publicar el precio');const o={id:uid(),fecha:d.fecha||today(),precio:num(d.precio),nota:d.nota||'',creado:Date.now()};if(!o.precio)return toast('Escribe el precio');
   try{await fb.setDoc(fb.doc(db,'spot',o.id),{...o,srv:fb.serverTimestamp()});S.spotG.push(o);save();toast('Precio publicado');render()}catch(e){toast('No tienes permiso para publicar el precio')}})();return}
@@ -751,11 +797,9 @@ document.addEventListener('submit',ev=>{
  if(k==='informe'){const lab={};LABORES.forEach((l,i)=>{if(d['e'+i]||d['o'+i])lab[l]={e:d['e'+i]||'',o:(d['o'+i]||'').trim()}});if(!Object.keys(lab).length&&!d.resumen.trim())return toast('Califica al menos una labor');
   add('informes',{...base,lote:d.lote,autor:d.autor.trim(),labores:lab,resumen:d.resumen.trim()});return go('listo',{msg:'Informe guardado',sub:esc(F().nombre)+' · '+esc(d.lote),otra:'Hacer otro informe',again:'informe'})}
  if(k==='fincas'){S.fincas.forEach((x,i)=>{x.nombre=(d['n_'+i]||x.nombre).trim();x.haTotal=num(d['ha_'+i]);x.lotes.forEach((l,j)=>{l.nombre=(d[`l_${i}_${j}_n`]||l.nombre).trim();l.ha=num(d[`l_${i}_${j}_ha`]);l.alq=num(d[`l_${i}_${j}_alq`])})});S.fincas.forEach((x,i)=>{if(d['enf_'+i]!==undefined)x.enfundadores=d['enf_'+i].split('\n').map(s=>s.trim()).filter(Boolean)});S.metaRatio=num(d.meta)||1.3;cfgChanged();save();Sync.kick();toast('Fincas guardadas')}
- else if(k==='claves'){(async()=>{if(!d.dueno&&!d.mayordomo&&!d.fito)return;if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet y haber entrado con tu clave para cambiar claves');
+ else if(k==='claves'){(async()=>{if(!d.dueno)return toast('Escribe tu nueva clave');if(!online()||!await fbInit()||!Sync.listo())return toast('Necesitas internet y haber entrado con tu clave para cambiar claves');
   for(const c of [d.dueno,d.mayordomo,d.fito])if(c&&!claveOk(c))return toast(CLAVE_TXT);
   if(d.dueno){try{await fb.updatePassword(auth.currentUser,d.dueno);S.cuenta.hDueno=await H(S.cuenta.email,d.dueno);save();toast('Tu clave fue cambiada')}catch(e){return toast(e.code==='auth/requires-recent-login'?'Sal, vuelve a entrar y cambia la clave enseguida':'No se pudo cambiar la clave')}}
-  if(d.mayordomo)await crearSub('mayordomo',d.mayordomo);
-  if(d.fito&&esPro())await crearSub('fito',d.fito);
   render()})();return}
  render();
 });

@@ -3,24 +3,39 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function dueno(c) { return request.auth != null && request.auth.uid == c; }
     function cuenta(c) { return get(/databases/$(database)/documents/cuentas/$(c)).data; }
+    function existe(c) { return exists(/databases/$(database)/documents/cuentas/$(c)); }
+    // claves antiguas (correo del dueño + alias)
     function sub(c, campo) {
-      return request.auth != null
-        && exists(/databases/$(database)/documents/cuentas/$(c))
-        && cuenta(c).get(campo, '') == request.auth.uid;
+      return request.auth != null && existe(c) && cuenta(c).get(campo, '') == request.auth.uid;
+    }
+    // equipo con su propio correo: roles = { uid: 'admin' | 'conta' | 'fito' }
+    function rolDe(c) {
+      return request.auth != null && existe(c) ? cuenta(c).get('roles', {}).get(request.auth.uid, '') : '';
+    }
+    function mayordomo(c) { return sub(c, 'mayordomo') || rolDe(c) == 'admin'; }
+    function fito(c) { return sub(c, 'fito') || rolDe(c) == 'fito'; }
+    function contador(c) { return rolDe(c) == 'conta'; }
+    // cada uno solo crea o cambia lo que él mismo anotó
+    function propio() {
+      return request.resource.data.get('uid', '') == request.auth.uid
+        && (resource == null || resource.data.get('uid', '') in [request.auth.uid, '']);
     }
     function admin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
 
     match /cuentas/{c} {
-      allow read: if dueno(c) || sub(c, 'mayordomo') || sub(c, 'fito');
+      allow read: if dueno(c) || mayordomo(c) || fito(c) || contador(c);
       allow create, update, delete: if dueno(c);
       match /{col}/{id} {
         allow read, write: if dueno(c) && col in ['embarques','gastos','ingresos','enfunde','calib','prestamos','abonos','informes'];
-        allow read, write: if sub(c, 'mayordomo') && col in ['calib','enfunde'];
-        allow read, write: if sub(c, 'fito') && col == 'informes';
+        allow read: if mayordomo(c) && col in ['calib','enfunde'];
+        allow create, update: if mayordomo(c) && col in ['calib','enfunde'] && propio();
+        allow read: if fito(c) && col == 'informes';
+        allow create, update: if fito(c) && col == 'informes' && propio();
+        allow read: if contador(c) && col in ['embarques','gastos','ingresos','enfunde','calib','prestamos','abonos','informes'];
       }
     }
     match /perfiles/{u} {
-      allow read: if request.auth != null && request.auth.uid == u;
+      allow read: if request.auth != null && (request.auth.uid == u || resource.data.owner == request.auth.uid);
       allow create: if request.auth != null && request.resource.data.owner == request.auth.uid;
       allow update: if request.auth != null && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid;
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
