@@ -96,6 +96,11 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pick label{margin:0;font-weight:600}.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick span{display:flex;align-items:center;min-height:52px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}.pick input:checked+span{background:var(--g2);border-color:var(--g2);color:#fff}.pick input:focus-visible+span{outline:3px solid var(--y)}.nuevo summary{min-height:44px;padding:10px 0;color:var(--g2);font-weight:600}
 .opt.prem{border-left-color:#c2410c}
+.home{display:flex;flex-direction:column}.home-ads{order:0}.home-main{order:1}
+.ad{min-height:130px;padding:18px}.ad b{font-size:26px}.ad span{font-size:16px}
+@media(min-width:900px){main:has(.home){max-width:1180px}body:has(.home) header .row{max-width:1180px}
+ .home{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px;align-items:start}.home-main{grid-column:1;grid-row:1}.home-ads{grid-column:2;grid-row:1;position:sticky;top:84px}
+ .home-ads .ads{margin-top:0}.home-ads .ad{min-height:320px;padding:28px;display:flex;flex-direction:column;justify-content:center}.home-ads .ad b{font-size:36px;margin:10px 0 8px}.home-ads .ad span{font-size:18px}.home-ads .ad small{font-size:13px}}
 details.tips summary{font-weight:700;cursor:pointer;margin-top:6px}details.tips ul{padding-left:20px;margin:6px 0}details.tips li{margin:4px 0}
 .prov .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.prov .chips a.sec{padding:8px 14px;border-radius:10px;text-decoration:none;font-size:15px}
 details.edu{background:#fff;border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 14px}details.edu summary{font-weight:700;padding:14px 0;cursor:pointer;font-size:17px}details.edu[open] summary{border-bottom:1px solid var(--line)}details.edu>div{padding:6px 0 12px;line-height:1.5}details.edu ul{padding-left:20px;margin:6px 0}details.edu li{margin:4px 0}
@@ -346,14 +351,14 @@ V.inicio=()=>{
   ${navb('prestamos','Préstamos','A trabajadores y abonos','pro')}${navb('fito','Informes del fito','Por lote','pro')}</div>
   <div class="foot"><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>`;
  const n=S.fincas.length,max=plan().max;
- return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2>${S.adminApp?`<div class="vista"><span>Ver la app como</span><div class="seg">${Object.entries(PLANES).map(([k,v])=>`<button class="sec ${planId()===k?'on':''}" data-act="vista" data-p="${k}">${v.n}</button>`).join('')}</div>${S.vista&&S.vista!==S.plan?'<p class="mut">Vista de prueba. Tu plan real no cambia.</p>':''}</div>`:''}${anuncios()}<div class="opts grid2">
+ return`<h2>Hola${S.cuenta&&S.cuenta.nombre?', '+esc(S.cuenta.nombre.split(' ')[0]):''}</h2>${S.adminApp?`<div class="vista"><span>Ver la app como</span><div class="seg">${Object.entries(PLANES).map(([k,v])=>`<button class="sec ${planId()===k?'on':''}" data-act="vista" data-p="${k}">${v.n}</button>`).join('')}</div>${S.vista&&S.vista!==S.plan?'<p class="mut">Vista de prueba. Tu plan real no cambia.</p>':''}</div>`:''}<div class="home"><aside class="home-ads">${anuncios()}</aside><div class="home-main"><div class="opts grid2">
   ${navb('finanzas','Finanzas',esPro()?'Ingresos, egresos y préstamos':'Ingresos y egresos','y')}
   ${navb('produccion','Producción',esPro()?'Datos de campo y fito':'Enfunde y calibración')}
   ${elegirb('reporte','Resultados','Finanzas y KPIs','alt',{p:1,t:n>1,titulo:'Resultados: ¿de qué finca?'})}
   ${esPro()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'pro',{titulo:'Clima: ¿de qué finca?'}):''}${esPrem()?navb('educacion','Educación','Guía del productor bananero','prem')+elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}
  </div>
  ${esPro()?'':`<button class="sec wide" data-act="nav" data-v="plan">Clima, Préstamos, Fito, Equipo, Precio spot y Exportar vienen en el plan Pro</button>`}
- <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div>${pie()}`;
+ <div class="foot"><button class="sec" data-act="nav" data-v="ajustes">Ajustes</button><button class="sec" data-act="nav" data-v="plan">Plan ${plan().n}</button><button class="sec" data-act="nav" data-v="proveedores">Proveedores</button><button class="sec" data-act="salir">Salir</button></div></div></div>${pie()}`;
 };
 V.elegir=(c=ctx)=>{
  const fs=S.fincas;
