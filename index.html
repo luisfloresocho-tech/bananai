@@ -96,6 +96,7 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pick label{margin:0;font-weight:600}.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick span{display:flex;align-items:center;min-height:52px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}.pick input:checked+span{background:var(--g2);border-color:var(--g2);color:#fff}.pick input:focus-visible+span{outline:3px solid var(--y)}.nuevo summary{min-height:44px;padding:10px 0;color:var(--g2);font-weight:600}
 .opt.prem{border-left-color:#c2410c}
+details.tips summary{font-weight:700;cursor:pointer;margin-top:6px}details.tips ul{padding-left:20px;margin:6px 0}details.tips li{margin:4px 0}
 .prov .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.prov .chips a.sec{padding:8px 14px;border-radius:10px;text-decoration:none;font-size:15px}
 details.edu{background:#fff;border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 14px}details.edu summary{font-weight:700;padding:14px 0;cursor:pointer;font-size:17px}details.edu[open] summary{border-bottom:1px solid var(--line)}details.edu>div{padding:6px 0 12px;line-height:1.5}details.edu ul{padding-left:20px;margin:6px 0}details.edu li{margin:4px 0}
 .tedu{width:100%;border-collapse:collapse;margin:8px 0}.tedu td,.tedu th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}.big-num{font-size:20px;font-weight:700;color:#15803d;margin:10px 0 0}
@@ -461,7 +462,8 @@ V.reporte=()=>{
  const grupos=Object.entries(s.porGrupo).sort((x,y)=>y[1]-x[1]);
  const serie=[...ultimas(w,8)].reverse().map(x=>({w:x,k:kpis(fid,new Set([x]))}));
  const maxR=Math.max(1.6,...serie.map(x=>x.k.ratio||0));
- return`<h2>Resultados · ${esc(fname(fid))}</h2>${wkNav(w)}
+ const nr=recos(fid).filter(r=>r.n==='bad'||r.n==='mid').length;
+ return`<h2>Resultados · ${esc(fname(fid))}</h2><button class="big y" data-act="nav" data-v="recos">Recomendaciones${nr?' · '+nr+(nr===1?' cosa por mejorar':' cosas por mejorar'):''}</button>${wkNav(w)}
  <h3>Finanzas de la semana</h3>
  <div class="card"><ul class="list">
   <li><div>Venta de banano</div><b>${usd(s.ingV)}</b></li>${s.oi?`<li><div>Otros ingresos</div><b>${usd(s.oi)}</b></li>`:''}
@@ -486,6 +488,61 @@ V.reporte=()=>{
  </div>
  <p class="mut">${f2(a.ha)} ha${esPro()&&spotHoy()?' · precio spot '+usd(spotHoy()):''}</p>${esPro()?'<button class="sec wide" data-act="nav" data-v="exportar">Exportar a Excel o PDF</button>':''}`;
 };
+// --- recomendaciones a partir de los datos ---
+function recos(fid){const w=semana(today()),out=[],ha=haDe(fid),meta=num(S.metaRatio)||1.3;
+ const pri=Math.min(...['embarques','gastos','calib','enfunde'].flatMap(k=>live(k).filter(x=>inF(fid,x)).map(x=>semana(x.fecha))),w);
+ const ven=n=>new Set([...ultimas(w,n)].filter(x=>x>=pri));
+ const w8=ven(8),w4=ven(4),w52=ven(52),k8=kpis(fid,w8),k52=kpis(fid,w52);
+ const add=(n,t,dato,txt,tips=[])=>out.push({n,t,dato,txt,tips});
+ // 1. ratio
+ if(k8.ratio==null)add('info','Ratio','—','Anota tus ventas con racimos y cajas para saber cuántas cajas sacas por racimo.');
+ else{const r=k8.ratio,prev=kpis(fid,new Set([...ultimas(wPrev(w,4),4)].filter(x=>x>=pri))).ratio,baja=prev&&kpis(fid,w4).ratio!=null&&kpis(fid,w4).ratio<prev-0.05;
+  const tips=['Control de Sigatoka: llega a la cosecha con varias hojas sanas; las hojas son la fábrica del racimo.','Fertiliza con suficiente potasio, que es el que más llena el dedo.','Enfunda temprano, desflora a tiempo y pon protectores entre manos para bajar el rechazo.','Cosecha con el grado que pide tu exportadora: fruta delgada da menos cajas por racimo.','Haz el deshije: un solo hijo por planta da racimos más grandes.','Revisa la densidad: demasiadas plantas dan racimos pequeños.'];
+  if(r>=meta)add('ok','Ratio',f2(r),`Tu ratio de las últimas ${w8.size} semanas está bien: llegas a la meta de ${f2(meta)}. Las fincas rentables de Ecuador están entre 1,30 y 1,45.${baja?' Ojo: en las últimas 4 semanas viene bajando.':''}`,baja?tips.slice(0,3):[]);
+  else add(r>=1.2?'mid':'bad','Ratio',f2(r),`Sacas ${f2(r)} cajas por racimo, por debajo de tu meta de ${f2(meta)}.${baja?' Y viene bajando en las últimas 4 semanas.':''} Cada 0,10 de ratio que subas son ${f0(0.1*k8.rac/Math.max(1,w8.size))} cajas más por semana.`,tips)}
+ // 2. producción por hectárea
+ if(ha&&k8.cx){const cha=k8.cx/w8.size*52/ha;
+  const tips=['Cuenta las plantas productivas por lote y resiembra los puntos vacíos.','Revisa riego en época seca y drenaje en lluvias: el estrés de agua achica los racimos.','Haz un análisis de nematodos en raíz: si hay muchos, las plantas se caen y producen menos.','Fertiliza en ciclos de 4 a 6 semanas según el análisis de suelo.'];
+  add(cha>=2041?'ok':cha>=1600?'mid':'bad','Cajas por hectárea al año',f0(cha),`A este ritmo sacarías ${f0(cha)} cajas por hectárea al año. El promedio de Ecuador es 2.041 (AEBE, 2023) y las fincas bien manejadas pasan de 2.500.`,cha>=2041?[]:tips)}
+ const cal4=[...w4].reduce((s,x)=>s+sumW('calib',fid,x),0),enf4=[...w4].reduce((s,x)=>s+sumW('enfunde',fid,x),0);
+ if(ha&&cal4){const rph=cal4/w4.size/ha;
+  add(rph>=35?'ok':rph>=28?'mid':'bad','Fruta calibrada para el tamaño de la finca',f1(rph)+' por ha a la semana',`Calibras unos ${f0(cal4/w4.size)} racimos por semana en ${f2(ha)} ha, es decir ${f1(rph)} racimos por hectárea a la semana. Como referencia, una finca de 1.600 a 1.800 plantas por hectárea bien manejada cosecha unos 35 a 40.`,
+   rph>=35?[]:['Recuento de población: puede haber menos plantas productivas de las que crees.','Revisa el recobro: racimos que se enfundan pero no llegan a cosecha.','Plantas que tardan en parir suelen tener poca fertilización, poca agua o nematodos.'])}
+ else if(ha)add('info','Fruta calibrada','—','Anota la calibración cada semana en Producción para comparar lo que cosechas con el tamaño de la finca.');
+ if(ha&&enf4&&cal4&&enf4<cal4*0.85)add('mid','Enfunde de las últimas semanas',f0(enf4/w4.size)+' por semana',`Estás enfundando menos racimos (${f0(enf4/w4.size)} por semana) de los que calibras (${f0(cal4/w4.size)}). En unas 11 semanas la cosecha va a bajar.`,['Revisa si falta anotar enfunde.','Si es real, revisa deshije, fertilización y agua: menos parición hoy es menos fruta en 3 meses.']);
+ // 3. recobro
+ let rc=0,re=0;[...w4].forEach(x=>{rc+=sumW('calib',fid,x);re+=sumW('enfunde',fid,wPrev(x,11))});
+ if(re){const p=rc/re*100;add(p>=90?'ok':p>=80?'mid':'bad','Recobro',f0(p)+'%',p>=90?`De los racimos enfundados hace 11 semanas, llegaron ${f0(p)}% a la calibración. Buen control.`:`Solo llega a calibración el ${f0(p)}% de lo enfundado hace 11 semanas: se pierden unos ${f0((re-rc)/w4.size)} racimos por semana.`,
+  p>=90?[]:['Amarra o apuntala las plantas con racimo: las caídas son la pérdida más común.','Vigila robos en racimos próximos a cosecha.','Revisa que la cinta de cada semana esté bien anotada.','Busca plantas con síntomas de Moko o Erwinia.'])}
+ // 4. fertilización
+ const nut=live('gastos').filter(x=>inF(fid,x)&&grupoDe(x.rubro)==='Nutrición');
+ if(!nut.length)add('info','Fertilización','Sin datos','No hay fertilización anotada. Si fertilizas, anótala en Finanzas, Egreso, Nutrición, para que la app te diga si los ciclos van bien.');
+ else{const semF=new Set(nut.filter(x=>w52.has(semana(x.fecha))).map(x=>semana(x.fecha))),cic=semF.size/Math.max(1,w52.size)*52,ult=nut.map(x=>x.fecha).sort().pop(),dias=Math.round((pd(today())-pd(ult))/864e5);
+  const gasHa=nut.filter(x=>w52.has(semana(x.fecha))).reduce((s,x)=>s+num(x.monto),0)/(ha||1)/Math.max(1,w52.size)*52;
+  const pocos=w52.size<8,malo=dias>56||(!pocos&&cic<6),medio=dias>42||(!pocos&&cic<8);
+  add(malo?'bad':medio?'mid':'ok','Ciclos de fertilización',pocos?`Hace ${f0(dias/7)} semanas`:f0(cic)+' al año',`${dias>42?`Hace ${f0(dias/7)} semanas que no anotas fertilización. `:''}${pocos?'':`A este ritmo harías unos ${f0(cic)} ciclos al año; `}lo recomendado son 8 a 12 ciclos al año, uno cada 4 a 6 semanas. Gastas unos ${usd(gasHa)} por hectárea al año en nutrición.`,
+   malo||medio?['Divide el fertilizante del año en 8 a 12 aplicaciones: poco y seguido se aprovecha mejor.','Haz análisis de suelo y foliar para saber qué elemento falta (Ley del mínimo).','El potasio es el elemento que más pide el banano.']:[])}
+ // 5. sigatoka
+ const fun=live('gastos').filter(x=>inF(fid,x)&&/fungicida|aceite agr/i.test(x.rubro));
+ if(fun.length){const ult=fun.map(x=>x.fecha).sort().pop(),dias=Math.round((pd(today())-pd(ult))/864e5),semS=new Set(fun.filter(x=>w52.has(semana(x.fecha))).map(x=>semana(x.fecha))),cic=semS.size/Math.max(1,w52.size)*52;
+  add(dias>21?'mid':'ok','Control de Sigatoka',`Hace ${dias} días`,`El último ciclo de fungicida fue hace ${dias} días. ${semS.size>=3&&w52.size>=8?`A este ritmo serían unos ${f0(cic)} ciclos al año.`:''}${dias>21?' Revisa con tu fito si toca el siguiente, sobre todo en época de lluvias.':''}`,dias>21?['Mira el riesgo de Sigatoka en la sección Clima.','Rota fungicidas de distinto modo de acción.','Deshoje sanitario cada semana.']:[])}
+ // 6. costo y margen
+ if(k8.costoCaja!=null&&k8.cx){const pv=k8.ingV/(k8.cx+k8.ch),gr=Object.entries(k8.porGrupo).sort((a,b)=>b[1]-a[1])[0];
+  const m=k8.margenCaja;add(m<=0?'bad':m<pv*0.15?'mid':'ok','Costo por caja',usd(k8.costoCaja),m<=0?`Te cuesta ${usd(k8.costoCaja)} producir cada caja y la vendes en promedio a ${usd(pv)}: pierdes ${usd(-m)} por caja.`:`Te cuesta ${usd(k8.costoCaja)} cada caja y ganas ${usd(m)} por caja.`+(gr?` Tu mayor gasto es ${gr[0]} (${f0(gr[1]/k8.gas*100)}% del total).`:''),
+   m<pv*0.15?['Mira en Resultados en qué se va el dinero y empieza por el gasto más grande.','Subir el ratio baja el costo por caja sin gastar más.','Compara precios de insumos en la sección Proveedores.']:[])}
+ // 7. precio
+ const em8=k8.em.filter(e=>num(e.caja1)+num(e.caja2));if(em8.length){const cx=em8.reduce((s,e)=>s+cajasExp(e),0),pp=em8.reduce((s,e)=>s+num(e.caja1)*num(e.precio1)+num(e.caja2)*num(e.precio2),0)/(cx||1);
+  if(pp&&pp<7.5)add('bad','Precio de venta',usd(pp),`Te están pagando en promedio ${usd(pp)} por caja, menos que el precio mínimo oficial de $7,50 por caja 22XU en 2026.`,['Pide a tu exportadora el contrato con el precio oficial.','Compara con el precio spot de la semana en la app.']);
+  else if(pp)add('ok','Precio de venta',usd(pp),`Vendes en promedio a ${usd(pp)} por caja, sobre el mínimo oficial de $7,50.`)}
+ // 8. chilenas
+ if(k8.pctChil!=null&&k8.cx){const c=k8.pctChil;if(c>4)add(c>8?'bad':'mid','Cajas de segunda (chilenas)',f1(c)+'%',`El ${f1(c)}% de tus cajas sale como chilena. Cada caja de segunda pierde precio.`,['Enfunde temprano y protectores entre manos para evitar cicatrices y rozado.','Cuida el transporte del racimo con cuna o cable vía.','Cosecha a la edad correcta: fruta pasada se maltrata más.','Apunta los motivos de rechazo de cada embarque.'])}
+ const ord={bad:0,mid:1,ok:2,info:3};return out.sort((a,b)=>ord[a.n]-ord[b.n])}
+const f1=n=>n.toLocaleString('es-EC',{minimumFractionDigits:1,maximumFractionDigits:1});
+V.recos=()=>{const fid=finca;if(!fid||fid==='personal')return V.inicio();const r=recos(fid),c=k=>r.filter(x=>x.n===k).length,NV={bad:'Urgente',mid:'Por mejorar',ok:'Bien',info:'Falta información'};
+ return`<h2>Recomendaciones · ${esc(fname(fid))}</h2><p class="mut">Basadas en tus datos de las últimas semanas.</p>
+ <div class="chips" style="margin-bottom:10px">${c('bad')?`<i class="bad">${c('bad')} urgente${c('bad')>1?'s':''}</i>`:''}${c('mid')?`<i class="mid">${c('mid')} por mejorar</i>`:''}${c('ok')?`<i class="ok">${c('ok')} bien</i>`:''}</div>
+ ${r.map(x=>`<div class="k rec ${x.n==='info'?'':x.n}"><small>${NV[x.n]} · ${esc(x.t)}</small><strong>${x.dato}</strong><p>${x.txt}</p>${x.tips.length?`<details class="tips"><summary>Cómo mejorar</summary><ul>${x.tips.map(t=>`<li>${t}</li>`).join('')}</ul></details>`:''}</div>`).join('')}
+ <p class="mut">Son recomendaciones automáticas y orientativas. Mientras más datos anotes (ventas, calibración, enfunde y gastos), más precisas serán. Confírmalas con tu técnico.</p>`};
 V.repPersonal=()=>{const w=ctx.w||semana(today());
  const sum=(ws)=>{const g=live('gastos').filter(x=>x.finca==='personal'&&ws.has(semana(x.fecha))),i=live('ingresos').filter(x=>x.finca==='personal'&&ws.has(semana(x.fecha)));
   const por={};g.forEach(x=>por[x.rubro]=(por[x.rubro]||0)+num(x.monto));const pi={};i.forEach(x=>pi[x.concepto]=(pi[x.concepto]||0)+num(x.monto));
