@@ -29,6 +29,8 @@ service cloud.firestore {
         allow read, write: if dueno(c) && col in ['embarques','gastos','ingresos','enfunde','calib','prestamos','abonos','informes'];
         allow read: if mayordomo(c) && col in ['calib','enfunde'];
         allow create, update: if mayordomo(c) && col in ['calib','enfunde'] && propio();
+        // gastos de campo: el mayordomo los anota pero no puede leer los costos
+        allow create, update: if mayordomo(c) && col == 'gastos' && propio();
         allow read: if fito(c) && col == 'informes';
         allow create, update: if fito(c) && col == 'informes' && propio();
         allow read: if contador(c) && col in ['embarques','gastos','ingresos','enfunde','calib','prestamos','abonos','informes'];
@@ -41,6 +43,10 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
     }
     match /spot/{id} {
+      allow read: if request.auth != null;
+      allow write: if admin();
+    }
+    match /anuncios/{id} {
       allow read: if request.auth != null;
       allow write: if admin();
     }
