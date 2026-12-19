@@ -96,6 +96,7 @@ fieldset.lab{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:1
 .vista{background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:12px}.vista>span{font-size:14px;font-weight:600;color:var(--mut)}.vista .seg button.on{background:var(--g);color:#fff;border-color:var(--g)}.vista .mut{margin:6px 0 0}
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pick label{margin:0;font-weight:600}.pick input{position:absolute;opacity:0;width:1px;height:1px}.pick span{display:flex;align-items:center;min-height:52px;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}.pick input:checked+span{background:var(--g2);border-color:var(--g2);color:#fff}.pick input:focus-visible+span{outline:3px solid var(--y)}.nuevo summary{min-height:44px;padding:10px 0;color:var(--g2);font-weight:600}
 .opt.prem{border-left-color:#c2410c}
+.grid2>.opt:last-child:nth-child(odd){grid-column:1/-1}
 .ads{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:0;margin:10px 0 4px;scrollbar-width:none;border-radius:14px}
 .ads::-webkit-scrollbar{display:none}
 .ad{flex:0 0 100%;scroll-snap-align:start;box-sizing:border-box;border-radius:14px;padding:14px 16px;background:linear-gradient(135deg,#14532d,#15803d);color:#fff;text-align:left;border:0;font:inherit;display:block;text-decoration:none;min-height:96px;cursor:pointer}
@@ -337,7 +338,6 @@ V.inicio=()=>{
   ${navb('finanzas','Finanzas',esPro()?'Ingresos, egresos y préstamos':'Ingresos y egresos','y')}
   ${navb('produccion','Producción',esPro()?'Datos de campo y fito':'Enfunde y calibración')}
   ${elegirb('reporte','Resultados','Finanzas y KPIs','alt',{p:1,t:n>1,titulo:'Resultados: ¿de qué finca?'})}
-  ${btn('addfinca','Agregar finca',`${n} de ${max} fincas`,'alt')}
   ${esPrem()?elegirb('clima','Clima y Sigatoka',riesgoTxt(),'prem',{titulo:'Clima: ¿de qué finca?'})+elegirb('presupuesto','Presupuesto',alertasPresu()||'Límites de gasto por mes','prem',{p:1,titulo:'Presupuesto: ¿de qué finca?'}):''}
  </div>
  ${esPro()?'':`<button class="sec wide" data-act="nav" data-v="plan">Préstamos, Fito, Equipo, Precio spot y Exportar vienen en el plan Pro</button>`}
@@ -691,7 +691,7 @@ function equipoHtml(){if(!esPro())return`<div class="card"><p>En el plan Gratis 
  <p class="mut">${CLAVE_TXT}. Dale su correo y esta clave. Después puede cambiarla con «¿Olvidaste tu clave?».</p>
  <button class="big">Agregar al equipo</button></form>`}
 const subForm=(t,lbl,pro)=>`<label>Clave del ${lbl}</label><input name="${t}" type="password" autocomplete="new-password" ${pro&&!esPro()?'disabled placeholder="Solo plan Pro"':''}><p class="mut">${S.cuenta[t]?'Ya tiene clave. Si pones una nueva, te llega un correo para cambiarla.':'Todavía no tiene clave.'}</p>`;
-V.ajustes=()=>`<h2>Fincas y lotes</h2>${S.fincas.length?`<form class="card" data-form="fincas">${S.fincas.map((x,i)=>`<h3>${esc(x.nombre)}</h3><label>Nombre</label><input name="n_${i}" value="${esc(x.nombre)}" required>
+V.ajustes=()=>`<h2>Fincas y lotes</h2><div class="opts">${btn('addfinca','+ Agregar finca',`Tienes ${S.fincas.length} de ${plan().max} fincas en el plan ${plan().n}`,'y')}</div>${S.fincas.length?`<form class="card" data-form="fincas">${S.fincas.map((x,i)=>`<h3>${esc(x.nombre)}</h3><label>Nombre</label><input name="n_${i}" value="${esc(x.nombre)}" required>
   <label>Hectáreas en producción</label><input name="ha_${i}" inputmode="decimal" value="${x.haTotal}">
   ${x.lotes.map((l,j)=>`<label>Lote</label><input name="l_${i}_${j}_n" value="${esc(l.nombre)}"><div class="two"><div><label>Hectáreas</label><input name="l_${i}_${j}_ha" inputmode="decimal" value="${l.ha}"></div><div><label>Alquiler $/ha al año</label><input name="l_${i}_${j}_alq" inputmode="decimal" value="${l.alq}"></div></div>`).join('')}<button class="sec" name="addlote" value="${i}">+ Agregar lote</button><label>Enfundadores de ${esc(x.nombre)} (uno por línea)</label><textarea name="enf_${i}">${esc(enfDe(x.id).join('\n'))}</textarea>`).join('')}
   <label>Meta de ratio</label><input name="meta" inputmode="decimal" value="${S.metaRatio}">
